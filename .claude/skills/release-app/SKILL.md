@@ -25,8 +25,9 @@ release. All commands run from the repo root.
 
 ## Step 1 — pick the version, confirm it's new
 
-The script takes `X.Y.Z` and **auto-increments the build number** itself. The tag
-`vX.Y.Z` must not already exist (the script refuses to reuse one):
+The script takes `X.Y.Z` or four-segment `X.Y.Z.W` (e.g. `0.19.0.1` for a fork
+build) and **auto-increments the integer build number** itself. The tag
+`v<version>` must not already exist (the script refuses to reuse one):
 
 ```bash
 git tag -l | sort -V                 # existing releases

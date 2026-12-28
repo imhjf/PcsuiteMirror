@@ -95,8 +95,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -z "$VERSION" ]] && usage
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
-    || { echo "ERROR: version must be X.Y.Z (got '$VERSION')" >&2; exit 1; }
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] \
+    || { echo "ERROR: version must be X.Y.Z or X.Y.Z.W (got '$VERSION')" >&2; exit 1; }
 
 TAG="v${VERSION}"
 TITLE="v${VERSION}"
