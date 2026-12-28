@@ -1,0 +1,47 @@
+name: Build unsigned Debug app
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "feat/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout PcsuiteMirror
+        uses: actions/checkout@v4
+
+      - name: Checkout pcsuite-rs next to this repo
+        run: git clone --depth 1 https://github.com/PcsuiteMirror/pcsuite-rs "$GITHUB_WORKSPACE/../pcsuite-rs"
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Rust core + Swift bridge glue
+        run: "$GITHUB_WORKSPACE/../pcsuite-rs/crates/pcsuite-ffi/build-macos.sh"
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project and build (unsigned Debug)
+        run: |
+          xcodegen generate
+          xcodebuild -project PcsuiteMirror.xcodeproj -scheme PcsuiteMirror \
+            -configuration Debug -derivedDataPath build/DD \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Zip .app bundle
+        run: ditto -c -k --keepParent build/DD/Build/Products/Debug/PcsuiteMirror.app build/PcsuiteMirror-Debug-arm64.zip
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PcsuiteMirror-Debug-arm64
+          path: build/PcsuiteMirror-Debug-arm64.zip
+          retention-days: 14
