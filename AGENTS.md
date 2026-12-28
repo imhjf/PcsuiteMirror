@@ -34,4 +34,6 @@ branch so far: `feat/phone-notification-filters`.
 - 规则优先级：总开关 → 始终屏蔽黑名单（`package:`/`name:` key）→ Mac 客户端运行中自动忽略
   （默认开，内置微信 Android `com.tencent.mm` ↔ Mac `com.tencent.xinWeChat` 精确 bundle id
   匹配，禁用前缀匹配以免 IPCHelper 误判）→ 正常转发。
-- 不默认加短时间窗口内容去重：微信常发「1个联系人发来1条消息」这类相同文案，容易误吞新消息。
+- 去重只做 2 秒极短窗口内的完全同项去重（`PhoneNotificationDeduplicator`，键为
+  package/appName + title + body + pendingIntentId）：手机有时会在控制 WS 上把同一条
+  通知毫秒级推两遍；窗口外的「1个联系人发来1条消息」相同文案不拦截，避免误吞新消息。

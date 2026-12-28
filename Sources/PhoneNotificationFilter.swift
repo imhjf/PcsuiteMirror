@@ -143,6 +143,33 @@ enum PhoneNotificationFilter {
     }
 }
 
+/// The phone occasionally pushes the same posted notification twice over the
+/// control WS (logged twice by Rust <10ms apart). Collapse only an identical
+/// package/title/body/pendingIntentId seen again within `window`, so distinct
+/// WeChat "1个联系人发来1条消息" pushes seconds apart still get through.
+struct PhoneNotificationDeduplicator {
+    private struct Key: Hashable {
+        let appIdentity: String
+        let title: String
+        let body: String
+        let pendingIntentID: Int64
+    }
+    private var lastSeen: [Key: Date] = [:]
+
+    mutating func shouldSuppress(_ n: PhoneNotification, now: Date = Date(),
+                                 window: TimeInterval = 2) -> Bool {
+        let appIdentity = n.packageName.isEmpty ? n.appName : n.packageName
+        let key = Key(appIdentity: appIdentity, title: n.title, body: n.body,
+                      pendingIntentID: n.pendingIntentID ?? 0)
+        lastSeen = lastSeen.filter { now.timeIntervalSince($0.value) < window }
+        if let last = lastSeen[key], now.timeIntervalSince(last) >= 0 {
+            return true
+        }
+        lastSeen[key] = now
+        return false
+    }
+}
+
 enum DesktopAppStatus {
     static func isRunning(bundleIdentifier: String) -> Bool {
         NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)

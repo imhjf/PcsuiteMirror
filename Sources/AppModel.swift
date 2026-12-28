@@ -102,6 +102,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var knownNotificationApps: [KnownNotificationApp] {
         didSet { Store.knownNotificationApps = knownNotificationApps }
     }
+    private var notificationDeduplicator = PhoneNotificationDeduplicator()
     /// Show the FPS / latency HUD over the mirror picture.
     @Published var showStats: Bool { didSet { Store.showStats = showStats } }
     /// Open at login. Not in the store: the OS holds it (see `LaunchAtLogin`), so
@@ -1796,6 +1797,10 @@ final class AppModel: ObservableObject {
                 isRunning: DesktopAppStatus.isRunning(bundleIdentifier:)
             ) else {
                 log("notification suppressed (filtered): app=\(notification.appName) pkg=\(notification.packageName)")
+                return
+            }
+            guard !self.notificationDeduplicator.shouldSuppress(notification) else {
+                log("notification suppressed (duplicate): app=\(notification.appName) title=\(notification.title)")
                 return
             }
             Notifier.postPhoneNotification(
