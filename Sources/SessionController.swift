@@ -75,9 +75,9 @@ final class SessionController {
     /// queue while mirroring.
     var onStats: ((Double, Double) -> Void)?
     var onVerifyCode: ((String) -> Void)?
-    /// A phone notification was forwarded: `(appName, title, content)`. Delivered on
-    /// the main queue while connected (if the notify feature is armed).
-    var onNotification: ((String, String, String) -> Void)?
+    /// A phone notification was forwarded. Delivered on the main queue while
+    /// connected (if the notify feature is armed).
+    var onNotification: ((PhoneNotification) -> Void)?
     /// The phone's connection center asked this PC to do something with one of its
     /// function buttons: `(name, msgId)` — `openVivoScreen` is its 「投屏」,
     /// `closeVivoScreen` stops it. Delivered on the main queue; the handler owns the
@@ -747,11 +747,8 @@ final class SessionController {
             while true {
                 let raw = s.next_notification().toString()
                 if raw.isEmpty { break }            // stopped or session ended
-                let f = raw.components(separatedBy: "\t")
-                let app = f.count > 0 ? f[0] : ""
-                let title = f.count > 1 ? f[1] : ""
-                let content = f.count > 2 ? f[2] : ""
-                self?.emit { self?.onNotification?(app, title, content) }
+                guard let notification = PhoneNotification.parse(raw) else { continue }
+                self?.emit { self?.onNotification?(notification) }
             }
             done.signal()
         }

@@ -105,6 +105,14 @@
 "Failures — a connect that didn't work, a transfer that didn't finish — are always reported. Phone notifications are forwarded by the phone only while that switch is on." = "Failures — a connect that didn't work, a transfer that didn't finish — are always reported. Phone notifications are forwarded by the phone only while that switch is on.";
 "Files sent" = "Files sent";
 "%lld file(s) sent to %@" = "%lld file(s) sent to %@";
+"Phone notification filters" = "Phone notification filters";
+"Ignore notifications while the Mac app is running" = "Ignore notifications while the Mac app is running";
+"Always block notifications from" = "Always block notifications from";
+"Manage…" = "Manage…";
+"Currently applies to WeChat. While its Mac app is running, phone notifications from it are skipped (even if you have signed out of WeChat); quit the Mac app to resume forwarding." = "Currently applies to WeChat. While its Mac app is running, phone notifications from it are skipped (even if you have signed out of WeChat); quit the Mac app to resume forwarding.";
+"WeChat" = "WeChat";
+"Done" = "Done";
+"Apps will appear here after their first notification." = "Apps will appear here after their first notification.";
 
 /* verify-code notification */
 "Verification code" = "Verification code";

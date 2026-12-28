@@ -134,7 +134,7 @@ enum PreferencesTab: Int, CaseIterable {
         switch self {
         case .general: return 420
         case .mirroring: return 470
-        case .notifications: return 300
+        case .notifications: return 470
         case .identity: return 540
         case .account: return 580
         }
@@ -226,6 +226,7 @@ struct GeneralTab: View {
 /// Failures are not switchable: they are always shown.
 struct NotificationsTab: View {
     @ObservedObject var model: AppModel
+    @State private var showingBlockList = false
 
     var body: some View {
         Form {
@@ -238,8 +239,91 @@ struct NotificationsTab: View {
             } footer: {
                 Text(L("Failures — a connect that didn't work, a transfer that didn't finish — are always reported. Phone notifications are forwarded by the phone only while that switch is on."))
             }
+
+            Section {
+                Toggle(L("Ignore notifications while the Mac app is running"),
+                       isOn: $model.notifySuppressWhenDesktopRunning)
+                    .disabled(!model.notifyEnabled)
+                LabeledContent(L("Always block notifications from")) {
+                    Button(L("Manage…")) { showingBlockList = true }
+                }
+                .disabled(!model.notifyEnabled)
+            } header: {
+                Text(L("Phone notification filters"))
+            } footer: {
+                Text(L("Currently applies to WeChat. While its Mac app is running, phone notifications from it are skipped (even if you have signed out of WeChat); quit the Mac app to resume forwarding."))
+            }
         }
         .formStyle(.grouped)
+        .sheet(isPresented: $showingBlockList) {
+            NotificationBlockListSheet(model: model)
+        }
+    }
+}
+
+/// Pick which phone apps never banner on this Mac. Choices persist immediately.
+private struct NotificationBlockListSheet: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    private var apps: [KnownNotificationApp] {
+        var result = model.knownNotificationApps
+        let knownIds = Set(result.map(\.id))
+        for key in model.blockedNotificationApps.sorted() where !knownIds.contains(key) {
+            let pkg = key.hasPrefix("package:") ? String(key.dropFirst("package:".count)) : ""
+            result.append(KnownNotificationApp(
+                id: key, displayName: pkg.isEmpty ? key : pkg, packageName: pkg))
+        }
+        let wechatId = "package:com.tencent.mm"
+        if !result.contains(where: { $0.id == wechatId }) {
+            result.insert(KnownNotificationApp(
+                id: wechatId, displayName: "WeChat", packageName: "com.tencent.mm"), at: 0)
+        }
+        return result
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            List(apps) { app in
+                Toggle(isOn: Binding(
+                    get: { model.blockedNotificationApps.contains(app.id) },
+                    set: { model.setNotificationAppBlocked(app.id, blocked: $0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title(for: app))
+                        Text(subtitle(for: app))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.checkbox)
+            }
+
+            Divider()
+            HStack {
+                if apps.count <= 1 {
+                    Text(L("Apps will appear here after their first notification."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(L("Done")) { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(12)
+        }
+        .frame(width: 420, height: 360)
+    }
+
+    private func title(for app: KnownNotificationApp) -> String {
+        if let key = PhoneNotificationFilter.builtInDisplayNameKey(forAppKey: app.id) {
+            return L(key)
+        }
+        return app.displayName.isEmpty ? app.id : app.displayName
+    }
+
+    private func subtitle(for app: KnownNotificationApp) -> String {
+        app.packageName.isEmpty ? app.id : app.packageName
     }
 }
 

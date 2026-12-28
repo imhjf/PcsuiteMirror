@@ -104,6 +104,13 @@
 "Failures — a connect that didn't work, a transfer that didn't finish — are always reported. Phone notifications are forwarded by the phone only while that switch is on." = "失败情况（连接失败、传输失败）始终会提示。「手机通知」开启时手机才会把通知转发到本机。";
 "Files sent" = "文件已发送";
 "%lld file(s) sent to %@" = "%lld 个文件已发送到 %@";
+"Phone notification filters" = "手机通知过滤";
+"Ignore notifications while the Mac app is running" = "Mac 客户端运行时自动忽略";
+"Always block notifications from" = "始终屏蔽的手机应用";
+"Manage…" = "管理…";
+"Currently applies to WeChat. While its Mac app is running, phone notifications from it are skipped (even if you have signed out of WeChat); quit the Mac app to resume forwarding." = "目前支持微信。Mac 微信运行期间会跳过它的手机通知（即使已退出登录，只要进程仍在运行）；完全退出 Mac 微信后恢复转发。";
+"WeChat" = "微信";
+"Apps will appear here after their first notification." = "收到其他应用的首条通知后，它会出现在这里。";
 
 /* QR pairing */
 "Pair via QR…" = "扫码配对…";

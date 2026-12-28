@@ -93,6 +93,15 @@ final class AppModel: ObservableObject {
     // an event lands, so a change applies to the next one straight away.
     @Published var notifyOnConnect: Bool { didSet { Store.notifyOnConnect = notifyOnConnect } }
     @Published var notifyOnFileTransfer: Bool { didSet { Store.notifyOnFileTransfer = notifyOnFileTransfer } }
+    @Published var notifySuppressWhenDesktopRunning: Bool {
+        didSet { Store.notifySuppressWhenDesktopRunning = notifySuppressWhenDesktopRunning }
+    }
+    @Published private(set) var blockedNotificationApps: Set<String> {
+        didSet { Store.blockedNotificationApps = blockedNotificationApps.sorted() }
+    }
+    @Published private(set) var knownNotificationApps: [KnownNotificationApp] {
+        didSet { Store.knownNotificationApps = knownNotificationApps }
+    }
     /// Show the FPS / latency HUD over the mirror picture.
     @Published var showStats: Bool { didSet { Store.showStats = showStats } }
     /// Open at login. Not in the store: the OS holds it (see `LaunchAtLogin`), so
@@ -223,6 +232,9 @@ final class AppModel: ObservableObject {
         notifyEnabled = Store.notifyEnabled
         notifyOnConnect = Store.notifyOnConnect
         notifyOnFileTransfer = Store.notifyOnFileTransfer
+        notifySuppressWhenDesktopRunning = Store.notifySuppressWhenDesktopRunning
+        blockedNotificationApps = Set(Store.blockedNotificationApps)
+        knownNotificationApps = Store.knownNotificationApps
         showStats = Store.showStats
         launchAtLogin = LaunchAtLogin.isEnabled
         lanIP = Store.lanIP
@@ -975,6 +987,9 @@ final class AppModel: ObservableObject {
         notifyEnabled = Store.notifyEnabled
         notifyOnConnect = Store.notifyOnConnect
         notifyOnFileTransfer = Store.notifyOnFileTransfer
+        notifySuppressWhenDesktopRunning = Store.notifySuppressWhenDesktopRunning
+        blockedNotificationApps = Set(Store.blockedNotificationApps)
+        knownNotificationApps = Store.knownNotificationApps
         showStats = Store.showStats
         launchAtLogin = false          // held by the OS, not the store; off is the default
         lanIP = Store.lanIP
@@ -990,6 +1005,14 @@ final class AppModel: ObservableObject {
         deviceInfo = nil
         fileTransferNote = nil
         log("all settings reset")
+    }
+
+    // MARK: - Notification filters
+
+    func setNotificationAppBlocked(_ appKey: String, blocked: Bool) {
+        var next = blockedNotificationApps
+        if blocked { next.insert(appKey) } else { next.remove(appKey) }
+        blockedNotificationApps = next
     }
 
     // MARK: - File transfer
@@ -1750,11 +1773,33 @@ final class AppModel: ObservableObject {
             Pasteboard.copy(code)
             Notifier.postCode(code)
         }
-        // The phone stops sending once the relay is switched off; this guard only
-        // catches one already in flight at that moment.
-        controller.onNotification = { [weak self] app, title, content in
-            guard self?.notifyEnabled == true else { return }
-            Notifier.postPhoneNotification(app: app, title: title, body: content)
+        // The phone stops sending once the relay is switched off; this guard also
+        // catches one already in flight, and applies the per-app filters locally
+        // (settings take effect on the very next banner without restarting notify).
+        controller.onNotification = { [weak self] notification in
+            guard let self, self.notifyEnabled else { return }
+            let key = PhoneNotificationFilter.appKey(
+                appName: notification.appName, packageName: notification.packageName)
+            if let key {
+                let cleanName = notification.appName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let merged = PhoneNotificationFilter.mergingKnownApp(
+                    into: self.knownNotificationApps, appKey: key,
+                    displayName: cleanName.isEmpty ? notification.packageName : cleanName,
+                    packageName: notification.packageName,
+                    protectedKeys: self.blockedNotificationApps) {
+                    self.knownNotificationApps = merged
+                }
+            }
+            guard PhoneNotificationFilter.shouldForward(
+                appKey: key, blockedApps: self.blockedNotificationApps,
+                suppressWhenRunning: self.notifySuppressWhenDesktopRunning,
+                isRunning: DesktopAppStatus.isRunning(bundleIdentifier:)
+            ) else {
+                log("notification suppressed (filtered): app=\(notification.appName) pkg=\(notification.packageName)")
+                return
+            }
+            Notifier.postPhoneNotification(
+                app: notification.appName, title: notification.title, body: notification.body)
         }
         // The phone's own function buttons on this Mac's card in its connection center.
         // 「投屏」 arrives as openVivoScreen: open the mirror window (which starts the

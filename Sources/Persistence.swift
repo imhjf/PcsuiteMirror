@@ -348,6 +348,26 @@ enum Store {
         get { flag("notifyOnFileTransfer", default: true) }
         set { d.set(newValue, forKey: "notifyOnFileTransfer") }
     }
+    /// Skip phone notifications from apps that have a known Mac client currently
+    /// running on this Mac (WeChat in the first version). On by default so the
+    /// two clients don't both banner for the same message.
+    static var notifySuppressWhenDesktopRunning: Bool {
+        get { flag("notifySuppressWhenDesktopRunning", default: true) }
+        set { d.set(newValue, forKey: "notifySuppressWhenDesktopRunning") }
+    }
+    /// App keys (`package:…` / `name:…`) whose phone notifications never banner here.
+    static var blockedNotificationApps: [String] {
+        get { d.stringArray(forKey: "blockedNotificationApps") ?? [] }
+        set { d.set(newValue, forKey: "blockedNotificationApps") }
+    }
+    /// Phone apps seen on the notification relay, for the block-list picker.
+    static var knownNotificationApps: [KnownNotificationApp] {
+        get {
+            guard let data = d.data(forKey: "knownNotificationApps") else { return [] }
+            return (try? JSONDecoder().decode([KnownNotificationApp].self, from: data)) ?? []
+        }
+        set { d.set(try? JSONEncoder().encode(newValue), forKey: "knownNotificationApps") }
+    }
     static var showStats: Bool {
         get { flag("showStats", default: false) }
         set { d.set(newValue, forKey: "showStats") }
