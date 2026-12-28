@@ -1,0 +1,214 @@
+name: Release (Sparkle)
+
+on:
+  push:
+    branches:
+      - "main"
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional version override (X.Y.Z or X.Y.Z.W); defaults to MARKETING_VERSION"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  GH_REPO: imhjf/PcsuiteMirror
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether to release and pick version
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          BEFORE: ${{ github.event.before }}
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          SHOULD_RUN=false
+          CURRENT_VERSION="$(grep -E 'MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          VERSION="$CURRENT_VERSION"
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            SHOULD_RUN=true
+            VERSION="$(printf '%s' "${INPUT_VERSION:-$CURRENT_VERSION}" | tr -d '[:space:]')"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            SHOULD_RUN=true
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          elif [[ "${GITHUB_REF}" == refs/heads/main ]]; then
+            case "$HEAD_MESSAGE" in
+              release:*|appcast:*)
+                echo "Skipping bot release commit"
+                ;;
+              *)
+                if [[ -n "$BEFORE" && ! "$BEFORE" =~ ^0+$ ]]; then
+                  OLD_VERSION="$(git show "${BEFORE}:project.yml" | grep -E 'MARKETING_VERSION:' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
+                  if [[ "$CURRENT_VERSION" != "$OLD_VERSION" ]]; then
+                    SHOULD_RUN=true
+                    VERSION="$CURRENT_VERSION"
+                  fi
+                fi
+                ;;
+            esac
+          fi
+
+          if [[ "$SHOULD_RUN" == "true" ]]; then
+            [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "Invalid version: $VERSION"; exit 1; }
+            if [[ "$EVENT_NAME" != "push" || "${GITHUB_REF}" != refs/tags/v* ]]; then
+              if git ls-remote --tags origin "refs/tags/v${VERSION}" | grep -q "refs/tags/v${VERSION}$"; then
+                echo "ERROR: tag v${VERSION} already exists on origin"; exit 1
+              fi
+            fi
+          fi
+
+          echo "should_run=${SHOULD_RUN}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: check
+    if: needs.check.outputs.should_run == 'true'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Checkout pcsuite-rs next to this repo
+        run: git clone --depth 1 https://github.com/PcsuiteMirror/pcsuite-rs "${{ github.workspace }}/../pcsuite-rs"
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Rust core + Swift bridge glue
+        run: "${{ github.workspace }}/../pcsuite-rs/crates/pcsuite-ffi/build-macos.sh"
+
+      - name: Install xcodegen
+        run: command -v xcodegen >/dev/null || brew install xcodegen
+
+      - name: Compute next build number
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          TAG="v${VERSION}"
+          CURRENT_BUILD="$(grep -E 'CURRENT_PROJECT_VERSION:' project.yml | head -1 | sed -E 's/.*"([0-9]+)".*/\1/')"
+          NEXT_BUILD=$((CURRENT_BUILD + 1))
+          {
+            echo "VERSION=${VERSION}"
+            echo "TAG=${TAG}"
+            echo "NEXT_BUILD=${NEXT_BUILD}"
+          } >> "$GITHUB_ENV"
+
+      - name: Bump build number in project.yml and generate Xcode project
+        run: |
+          set -euo pipefail
+          sed -i.bak -E "s/(MARKETING_VERSION: )\"[^\"]+\"/\\1\"${VERSION}\"/" project.yml
+          sed -i.bak -E "s/(CURRENT_PROJECT_VERSION: )\"[^\"]+\"/\\1\"${NEXT_BUILD}\"/" project.yml
+          rm -f project.yml.bak
+          xcodegen generate
+
+      - name: Resolve SPM packages (Sparkle sign_update)
+        run: xcodebuild -project PcsuiteMirror.xcodeproj -scheme PcsuiteMirror -derivedDataPath build/DD -resolvePackageDependencies
+
+      - name: Build unsigned Release app, ad-hoc sign, zip and DMG
+        run: |
+          set -euo pipefail
+          DIST_DIR="$GITHUB_WORKSPACE/dist/$TAG"
+          rm -rf "$DIST_DIR"
+          mkdir -p "$DIST_DIR"
+          xcodebuild -project PcsuiteMirror.xcodeproj -scheme PcsuiteMirror \
+            -configuration Release -derivedDataPath build/DD \
+            CONFIGURATION_BUILD_DIR="$DIST_DIR" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          APP="$DIST_DIR/PcsuiteMirror.app"
+          rm -rf "$DIST_DIR/PcsuiteMirror.swiftmodule" "$DIST_DIR/PcsuiteMirror.app.dSYM"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          ZIP="$DIST_DIR/PcsuiteMirror-${VERSION}.zip"
+          DMG="$DIST_DIR/PcsuiteMirror-${VERSION}.dmg"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
+          mkdir -p "$DIST_DIR/.dmg-stage"
+          ditto "$APP" "$DIST_DIR/.dmg-stage/PcsuiteMirror.app"
+          ln -s /Applications "$DIST_DIR/.dmg-stage/Applications"
+          hdiutil create -volname "PcsuiteMirror $VERSION" -srcfolder "$DIST_DIR/.dmg-stage" -ov -format UDZO "$DMG" >/dev/null
+          rm -rf "$DIST_DIR/.dmg-stage"
+
+      - name: Sign zip with Sparkle EdDSA private key
+        env:
+          SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          SIGN_UPDATE="$GITHUB_WORKSPACE/build/DD/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update"
+          [[ -x "$SIGN_UPDATE" ]] || { echo "ERROR: sign_update not found at $SIGN_UPDATE"; exit 1; }
+          SIGN_LINE="$(printf '%s\n' "$SPARKLE_EDDSA_PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file -)"
+          ED_SIG="$(echo "$SIGN_LINE" | sed -E 's/.*sparkle:edSignature="([^"]+)".*/\1/')"
+          ASSET_LEN="$(echo "$SIGN_LINE" | sed -E 's/.*length="([^"]+)".*/\1/')"
+          [[ -n "$ED_SIG" && "$ED_SIG" != "$SIGN_LINE" && -n "$ASSET_LEN" ]] || { echo "ERROR: failed to parse sign_update output: $SIGN_LINE"; exit 1; }
+          { echo "ED_SIG=${ED_SIG}"; echo "ASSET_LEN=${ASSET_LEN}"; } >> "$GITHUB_ENV"
+
+      - name: Commit version bump, push and create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add project.yml
+          if ! git diff --cached --quiet; then
+            git commit -m "release: ${VERSION} (build ${NEXT_BUILD})"
+          fi
+          git pull --rebase origin main
+          git push origin HEAD:main
+          if ! git rev-parse --verify --quiet "refs/tags/${TAG}" >/dev/null; then
+            git tag -a "$TAG" -m "$TAG"
+          fi
+          git push origin "$TAG"
+          {
+            echo "> 本包为 CI 未公证构建（ad-hoc 签名）。首次手动安装请右键打开，或执行 \`xattr -cr /Applications/PcsuiteMirror.app\`。"
+            echo ""
+            PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+            git log ${PREV_TAG:+"${PREV_TAG}..${TAG}"} --no-merges --pretty='- %s' || true
+          } > release-notes.md
+          gh release create "$TAG" --repo "$GH_REPO" --title "$TAG" --notes-file release-notes.md \
+            "dist/$TAG/PcsuiteMirror-${VERSION}.zip" "dist/$TAG/PcsuiteMirror-${VERSION}.dmg"
+
+      - name: Sign and publish appcast.xml item
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+          git log ${PREV_TAG:+"${PREV_TAG}..${TAG}"} --no-merges --pretty='- %s' | grep -vE '^- (release|appcast)' > appcast-notes.md || true
+          [[ -s appcast-notes.md ]] || printf -- '- %s\n' "$TAG" > appcast-notes.md
+          DOWNLOAD_URL="https://github.com/${GH_REPO}/releases/download/${TAG}/PcsuiteMirror-${VERSION}.zip"
+          RELEASE_LINK="https://github.com/${GH_REPO}/releases/tag/${TAG}"
+          python3 scripts/insert_appcast_item.py appcast.xml "$TAG" "$VERSION" "$NEXT_BUILD" \
+            "$ED_SIG" "$ASSET_LEN" "$DOWNLOAD_URL" "$RELEASE_LINK" "" appcast-notes.md
+          rm -f appcast-notes.md release-notes.md
+          xmllint --noout appcast.xml
+          git add appcast.xml
+          git commit -m "appcast: ${TAG}"
+          git pull --rebase origin main
+          git push origin HEAD:main
