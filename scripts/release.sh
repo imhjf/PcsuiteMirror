@@ -49,7 +49,7 @@ PRODUCT="PcsuiteMirror"
 RUST_DIR="../pcsuite-rs"
 RUST_BUILD="${RUST_DIR}/crates/pcsuite-ffi/build-macos.sh"
 BUILD_DIR="build/DD"            # xcodebuild derivedData (gitignored)
-GH_REPO="PcsuiteMirror/PcsuiteMirror"   # must match SUFeedURL in Config/Info.plist
+GH_REPO="imhjf/PcsuiteMirror"   # must match SUFeedURL in Config/Info.plist
 APPCAST="appcast.xml"
 SU_PLIST="Config/Info.plist"    # partial Info.plist carrying SUFeedURL / SUPublicEDKey
 # sign_update / generate_keys ship in the Sparkle SPM artifact bundle.
