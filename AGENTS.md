@@ -65,9 +65,9 @@ branch so far: `feat/phone-notification-filters`.
 ## 超级剪贴板生命周期与 Rust fork pin（fix/clipboard-recovery）
 
 - **Rust 依赖来源与 pin**：本仓库 `project.yml` 通过 `$(PROJECT_DIR)/../pcsuite-rs` 链接本地 Rust
-  静态库与生成桥接。剪贴板生命周期/恢复修复在 fork `https://github.com/imhjf/pcsuite-rs` 分支
-  `fix/clipboard-lifecycle` 上，已验证 commit 完整 SHA 为
-  `4d588176ccb62d1e23cff5db3415d285e27357c2`。`.github/workflows/release.yml` 和
+  静态库与生成桥接。剪贴板修复在 fork `https://github.com/imhjf/pcsuite-rs` 分支
+  `main` 上，当前已验证 commit 完整 SHA 为
+  `de595c99199d3a0ca5ed5c79f95d4835f551f358`。`.github/workflows/release.yml` 和
   `build-debug.yml` 均 clone `imhjf/pcsuite-rs` 并在 `build-macos.sh` 前 `checkout` 该 SHA。
   本地编译 `../pcsuite-rs` 时也请切到该分支/commit，并确保 `cargo`/`rustc` 在 `PATH`
   （如 `/opt/homebrew/bin`）。修改 Rust 后需在 Rust 仓库跑 `cargo build -p pcsuite-ffi`
