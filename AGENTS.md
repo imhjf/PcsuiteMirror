@@ -34,7 +34,14 @@ branch so far: `feat/phone-notification-filters`.
   → zip + DMG → 构建号 `CURRENT_PROJECT_VERSION` 自动 +1 → 推回 `main`、打/用 tag、发
   GitHub Release 到 `imhjf/PcsuiteMirror` → 用 Secret 私钥 `sign_update --ed-key-file -`
   签名并更新 `appcast.xml`。发版前请确保本地/远端 `project.yml` 的 `MARKETING_VERSION`
-  已改成目标版本（tag 触发除外）。`scripts/release.sh` 仍是上游本机配置，不适用于 fork CI。
+  已改成目标版本（tag 触发除外）。
+- **本地脚本发版（`scripts/release.sh`，已改为 fork 可用）**： `./scripts/release.sh <X.Y.Z>` 在本地
+  编 `../pcsuite-rs` + Release 包 → ad-hoc 签名（不需要苹果 Developer ID 证书或公证）→ zip + DMG →
+  构建号 +1、commit/tag/push 到 `origin` 的 `main` → 发到 `imhjf/PcsuiteMirror` Release → 用私钥
+  `sign_update --ed-key-file -` 签名并更新 `appcast.xml`。私钥读取顺序：`SPARKLE_EDDSA_PRIVATE_KEY`
+  环境变量 > `$SPARKLE_EDDSA_KEY_FILE` > `~/.config/pcsuitemirror/eddsa-private-key.txt`（与钥匙串无关）。
+  必须在 `main` 分支、干净工作区上跑；`--dry-run` 只本地打包并还原 `project.yml`，不推送；`--no-rust`
+  跳过 Rust 编译（用已编好的 `target/release/libpcsuite_ffi.a`）。
 
 ## 通知过滤功能（feat/phone-notification-filters）
 
