@@ -287,7 +287,7 @@ fi
 
 # ── Sparkle: sign zip + publish appcast item ────────────────────────
 echo "==> Signing ${ZIP_ASSET} with fork Sparkle EdDSA key"
-SIGN_LINE="$(printf '%s\n' "$PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file -)"
+SIGN_LINE="$(printf '%s\n' "$PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - "$ZIP")"
 ED_SIG="$(echo "$SIGN_LINE" | sed -E 's/.*sparkle:edSignature="([^"]+)".*/\1/')"
 ASSET_LEN="$(echo "$SIGN_LINE" | sed -E 's/.*length="([^"]+)".*/\1/')"
 if [[ -z "$ED_SIG" || -z "$ASSET_LEN" || "$ED_SIG" == "$SIGN_LINE" ]]; then

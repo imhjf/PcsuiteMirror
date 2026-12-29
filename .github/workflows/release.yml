@@ -168,11 +168,13 @@ jobs:
       - name: Sign zip with Sparkle EdDSA private key
         env:
           SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
           set -euo pipefail
           SIGN_UPDATE="$GITHUB_WORKSPACE/build/DD/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update"
           [[ -x "$SIGN_UPDATE" ]] || { echo "ERROR: sign_update not found at $SIGN_UPDATE"; exit 1; }
-          SIGN_LINE="$(printf '%s\n' "$SPARKLE_EDDSA_PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file -)"
+          ZIP="$GITHUB_WORKSPACE/dist/v${VERSION}/PcsuiteMirror-${VERSION}.zip"
+          SIGN_LINE="$(printf '%s\n' "$SPARKLE_EDDSA_PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - "$ZIP")"
           ED_SIG="$(echo "$SIGN_LINE" | sed -E 's/.*sparkle:edSignature="([^"]+)".*/\1/')"
           ASSET_LEN="$(echo "$SIGN_LINE" | sed -E 's/.*length="([^"]+)".*/\1/')"
           [[ -n "$ED_SIG" && "$ED_SIG" != "$SIGN_LINE" && -n "$ASSET_LEN" ]] || { echo "ERROR: failed to parse sign_update output: $SIGN_LINE"; exit 1; }
