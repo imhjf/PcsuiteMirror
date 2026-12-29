@@ -134,7 +134,7 @@ enum PreferencesTab: Int, CaseIterable {
     }
     var height: CGFloat {
         switch self {
-        case .general: return 420
+        case .general: return 640
         case .mirroring: return 470
         case .notifications: return 470
         case .identity: return 540
@@ -186,6 +186,8 @@ struct GeneralTab: View {
             } header: {
                 Text(L("Sync"))
             }
+
+            AutoLockSettingsSection(autoLock: model.autoLock)
 
             Section {
                 Toggle(L("Automatically check for updates"),

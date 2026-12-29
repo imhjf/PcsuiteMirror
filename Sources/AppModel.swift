@@ -244,6 +244,7 @@ final class AppModel: ObservableObject {
 
     // Agent (MCP) server — Settings › Agent. It lives as long as the app.
     let mcp = MCPServer()
+    let autoLock = AutoLockController()
     @Published var mcpEnabled: Bool { didSet { Store.mcpEnabled = mcpEnabled; applyMCPEnabled() } }
     @Published var mcpAllowFileChanges: Bool { didSet { Store.mcpAllowFileChanges = mcpAllowFileChanges } }
     @Published var mcpPort: Int { didSet { Store.mcpPort = mcpPort; if mcpEnabled { mcp.restart() } } }
@@ -287,6 +288,7 @@ final class AppModel: ObservableObject {
         mcpAllowFileChanges = Store.mcpAllowFileChanges
         mcpPort = Store.mcpPort
         wire()
+        autoLock.attach(connected: $state.map { st in if case .connected = st { return true }; return false }.eraseToAnyPublisher())
         // Tools in place before the server can take a request.
         MCPTools.registerAll(into: mcp, phone: MCPPhone(app: self))
         #if DEBUG
@@ -1068,7 +1070,7 @@ final class AppModel: ObservableObject {
         cancelReconnect()
         controller.cancel()
     }
-    func disconnect() { cancelReconnect(); closeMirror(); controller.disconnect() }
+    func disconnect() { autoLock.macManualDisconnect(wasConnected: isConnected); cancelReconnect(); closeMirror(); controller.disconnect() }
 
     /// Start over as if freshly installed: drop the session, sign out of the vivo
     /// account, forget every phone and the LAN identity, and put every option
@@ -2191,6 +2193,7 @@ final class AppModel: ObservableObject {
             }
         }
         controller.onConnectionLost = { [weak self] device, phoneEnded in
+            self?.autoLock.sessionEnded(phoneEnded: phoneEnded)
             self?.handleConnectionLost(device, phoneEnded: phoneEnded)
         }
         controller.onClipboardLink = { [weak self] link in self?.clipboardLink = link }

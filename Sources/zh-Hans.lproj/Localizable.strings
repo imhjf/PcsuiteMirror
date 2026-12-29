@@ -398,3 +398,16 @@
 "Click to sign in again by QR code." = "点击重新扫码登录。";
 "vivo account expired — Sign in again…" = "vivo 账号登录已过期 — 重新登录…";
 "Sign in again to refresh phones." = "请重新登录以刷新设备列表。";
+
+/* Auto-lock screen on disconnect */
+"Lock Mac screen on disconnect" = "断开连接后自动锁定 Mac 屏幕";
+"When to lock" = "触发条件";
+"Link loss only" = "仅连接意外丢失";
+"Phone or link session ended" = "手机端或链路会话断开（不含本机手动断开）";
+"Any disconnect (including manual)" = "任何断开（含本机手动断开）";
+"Lock delay" = "锁屏延迟";
+"Immediately" = "立即";
+"%d seconds" = "%d 秒";
+"Security" = "安全";
+"Locks only after a session stays disconnected through the delay. Skipped if you used this Mac's keyboard or mouse in the last 60 seconds." = "会话断开并持续超过延迟时间后锁屏。若最近 60 秒内你在此 Mac 上有键盘或鼠标操作，则跳过本次锁屏。";
+"Cancel pending screen lock" = "取消即将进行的锁屏";

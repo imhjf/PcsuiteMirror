@@ -38,6 +38,9 @@ struct MenuContent: View {
         if model.isConnected && model.clipboardLink == .down {
             Text(L("Clipboard retrying — text syncs over control link"))
         }
+        if model.autoLock.deadline != nil {
+            Button(L("Cancel pending screen lock")) { model.autoLock.cancelPending() }
+        }
         // Account mode token expired (connection centre or cloud transfer):
         // keep a one-click re-login item right at the top of the menu.
         if model.cloudAccountActive && model.cloudAuthExpired {

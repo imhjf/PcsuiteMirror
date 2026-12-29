@@ -373,3 +373,16 @@
 "Click to sign in again by QR code." = "Click to sign in again by QR code.";
 "vivo account expired — Sign in again…" = "vivo account expired — Sign in again…";
 "Sign in again to refresh phones." = "Sign in again to refresh phones.";
+
+/* Auto-lock screen on disconnect */
+"Lock Mac screen on disconnect" = "Lock Mac screen on disconnect";
+"When to lock" = "When to lock";
+"Link loss only" = "Link loss only";
+"Phone or link session ended" = "Phone or link session ended";
+"Any disconnect (including manual)" = "Any disconnect (including manual)";
+"Lock delay" = "Lock delay";
+"Immediately" = "Immediately";
+"%d seconds" = "%d seconds";
+"Security" = "Security";
+"Locks only after a session stays disconnected through the delay. Skipped if you used this Mac's keyboard or mouse in the last 60 seconds." = "Locks only after a session stays disconnected through the delay. Skipped if you used this Mac's keyboard or mouse in the last 60 seconds.";
+"Cancel pending screen lock" = "Cancel pending screen lock";
