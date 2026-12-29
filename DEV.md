@@ -9,6 +9,12 @@ windows, and an optional local MCP server.
 
 ## Build
 
+Local builds expect `../pcsuite-rs` (sibling checkout) on the fork's
+`fix/clipboard-lifecycle` branch at commit
+`4d588176ccb62d1e23cff5db3415d285e27357c2` (same pin as CI in
+`.github/workflows/release.yml` and `build-debug.yml`), with `cargo` / `rustc` on
+`PATH` (e.g. `brew install rust` or rustup). Build it with:
+
 ```bash
 # 1. Build the Rust static lib + Swift glue:
 (cd ../pcsuite-rs && ./crates/pcsuite-ffi/build-macos.sh)

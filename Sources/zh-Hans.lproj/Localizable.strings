@@ -6,7 +6,7 @@
 "Connection failed" = "连接失败";
 "Last error" = "上次错误";
 "click to copy details" = "点击复制详情";
-"Clipboard syncs text only — images unavailable" = "剪贴板仅同步文字，暂不能同步图片";
+"Clipboard retrying — text syncs over control link" = "剪贴板重连中，文字经控制通道同步，图片暂不可用";
 
 /* transport labels */
 "via USB" = "USB";

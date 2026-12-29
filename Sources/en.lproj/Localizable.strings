@@ -6,7 +6,7 @@
 "Connection failed" = "Connection failed";
 "Last error" = "Last error";
 "click to copy details" = "click to copy details";
-"Clipboard syncs text only — images unavailable" = "Clipboard syncs text only — images unavailable";
+"Clipboard retrying — text syncs over control link" = "Clipboard retrying — text syncs over control link";
 
 /* transport labels */
 "via USB" = "USB";

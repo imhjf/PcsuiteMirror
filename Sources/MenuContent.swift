@@ -32,11 +32,11 @@ struct MenuContent: View {
         if let note = model.appWindowNote {
             Text(note)           // app-window status
         }
-        // Connected, but the phone never connected back to the clipboard relay:
-        // text still syncs over the control link, images don't, and nothing else
-        // would say so.
+        // Connected, but the phone isn't currently connected back to our 8904
+        // clipboard relay: the core supervisor keeps retrying and phone→Mac text
+        // still rides the control link while images stay on 8904.
         if model.isConnected && model.clipboardLink == .down {
-            Text(L("Clipboard syncs text only — images unavailable"))
+            Text(L("Clipboard retrying — text syncs over control link"))
         }
         // Account mode token expired (connection centre or cloud transfer):
         // keep a one-click re-login item right at the top of the menu.

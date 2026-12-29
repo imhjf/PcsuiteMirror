@@ -17,7 +17,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Checkout pcsuite-rs next to this repo
-        run: git clone --depth 1 https://github.com/PcsuiteMirror/pcsuite-rs "$GITHUB_WORKSPACE/../pcsuite-rs"
+        run: |
+          set -euo pipefail
+          git clone https://github.com/imhjf/pcsuite-rs "$GITHUB_WORKSPACE/../pcsuite-rs"
+          git -C "$GITHUB_WORKSPACE/../pcsuite-rs" checkout 4d588176ccb62d1e23cff5db3415d285e27357c2
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable

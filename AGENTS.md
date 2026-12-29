@@ -46,3 +46,24 @@ branch so far: `feat/phone-notification-filters`.
 - 去重只做 2 秒极短窗口内的完全同项去重（`PhoneNotificationDeduplicator`，键为
   package/appName + title + body + pendingIntentId）：手机有时会在控制 WS 上把同一条
   通知毫秒级推两遍；窗口外的「1个联系人发来1条消息」相同文案不拦截，避免误吞新消息。
+
+## 超级剪贴板生命周期与 Rust fork pin（fix/clipboard-recovery）
+
+- **Rust 依赖来源与 pin**：本仓库 `project.yml` 通过 `$(PROJECT_DIR)/../pcsuite-rs` 链接本地 Rust
+  静态库与生成桥接。剪贴板生命周期/恢复修复在 fork `https://github.com/imhjf/pcsuite-rs` 分支
+  `fix/clipboard-lifecycle` 上，已验证 commit 完整 SHA 为
+  `4d588176ccb62d1e23cff5db3415d285e27357c2`。`.github/workflows/release.yml` 和
+  `build-debug.yml` 均 clone `imhjf/pcsuite-rs` 并在 `build-macos.sh` 前 `checkout` 该 SHA。
+  本地编译 `../pcsuite-rs` 时也请切到该分支/commit，并确保 `cargo`/`rustc` 在 `PATH`
+  （如 `/opt/homebrew/bin`）。修改 Rust 后需在 Rust 仓库跑 `cargo build -p pcsuite-ffi`
+  重新生成 `crates/pcsuite-ffi/generated/` 下的 `.swift`/`.h` 并随 Rust 分支提交。
+- **`disable_clipboard` vs `graceful_disconnect`（严禁混用）**：
+  - `s.disable_clipboard()`：只关闭剪贴板功能（停止并 `await` 8904 监听、恢复监督、watcher 等任务，释放
+    8904/5679 端口，状态置 `off`），**绝不发送 `"close"`**。用于 `setClipboard(enabled:false)`，幂等。
+  - `s.graceful_disconnect()`：整会话优雅断开，向共享控制 WS 发送字面量 `"close"` 并做有界等待（最长约
+    800ms 等写完成回执）。**`SessionController.teardownLocked()` 必须调用它**，不能换成
+    `disable_clipboard()`——否则手机端收不到整会话下线清理，残留 vdfs 注册会导致下次连接剪贴板失效。
+  - `s.stop_clipboard()` 仅为兼容保留的旧别名（委托给 `graceful_disconnect`），新代码不要再用它关剪贴板开关。
+  - `s.enable_clipboard(recv, send)`（`throws`）：Rust 侧幂等，同方向重复调用为 no-op，仅切方向复用 8904
+    监听与 PC key/iv 且不重发 `startup`。运行期 8904 掉线由 Rust 单实例恢复监督任务自动重握手（防抖 5s、
+    15s/60s/5min 退避冷却、Up 满 60s 重置预算），Swift **不要**加默认整会话重连看门狗。

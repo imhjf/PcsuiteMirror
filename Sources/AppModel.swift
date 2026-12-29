@@ -72,7 +72,7 @@ final class AppModel: ObservableObject {
     /// Whole-device backup status line (the phone's backup app reports it).
     @Published private(set) var backupNote: String?
     /// The live session's clipboard link (`.off` when disconnected). `.down` is
-    /// the case worth a menu line: connected, yet only text syncs.
+    /// the case worth a menu line: relay down and retrying, text over control link.
     @Published private(set) var clipboardLink: ClipLink = .off
 
     // Persisted preferences (default ON).

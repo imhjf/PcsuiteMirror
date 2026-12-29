@@ -37,7 +37,8 @@ enum ClipLink: String {
     /// Handshake running; the phone hasn't connected yet.
     case pending
     case up
-    /// The phone didn't connect in time, or its connection ended: text only.
+    /// The phone didn't connect in time, or its connection ended: text rides the
+    /// control link while the Rust clipboard supervisor retries the relay link.
     case down
 }
 
@@ -418,11 +419,13 @@ final class SessionController {
 
     /// Stop mirroring and verify, then release the session. Runs on `queue`.
     private func teardownLocked() {
-        // Tell the phone the clipboard is going offline *before* dropping the session.
-        // Without this graceful frame the phone keeps a stale clipboard registration
-        // across the socket close, and phone→PC sync silently dies on the next connect.
-        // No-op (fast) if the link is already dead, so it's safe on connection-loss too.
-        if let s = session { s.stop_clipboard() }
+        // End the whole session gracefully *before* dropping it (sends "close" on the
+        // control WS and bounded-waits for the write receipt). Without it the phone
+        // keeps a stale clipboard registration across the socket close, and phone→PC
+        // sync silently dies on the next connect. Must NOT be swapped for
+        // disable_clipboard(), which deliberately never sends "close". No-op (fast)
+        // if the link is already dead, so it's safe on connection-loss too.
+        if let s = session { s.graceful_disconnect() }
         stopMirrorLocked()
         if let s = session, let done = verifyDone {
             s.stop_verify()
@@ -464,8 +467,10 @@ final class SessionController {
 
     // MARK: - Live feature toggles (apply to a running session without a reconnect)
 
-    /// Enable/disable (or re-aim) clipboard sync on the live session. Re-arming with
-    /// new recv/send also covers a direction change. Safe no-op when disconnected.
+    /// Enable/disable (or re-aim) clipboard sync on the live session. Rust side is
+    /// idempotent: re-arming with the same directions is a no-op, a direction change
+    /// reuses the 8904 listener and never sends a competing close. Disabling stops
+    /// only clipboard tasks and never ends the session. Safe no-op when disconnected.
     func setClipboard(enabled: Bool, recv: Bool, send: Bool) {
         queue.async { [self] in
             guard let s = session else { return }
@@ -473,7 +478,7 @@ final class SessionController {
                 do { try s.enable_clipboard(recv, send) }
                 catch { log("clipboard enable failed: \(ffiMessage(error))") }
             } else {
-                s.stop_clipboard()
+                s.disable_clipboard()
             }
         }
     }
