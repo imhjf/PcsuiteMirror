@@ -207,6 +207,7 @@ ditto "$APP" "${DMG_STAGE}/${PRODUCT}.app"
 ln -s /Applications "${DMG_STAGE}/Applications"
 hdiutil create -volname "${PRODUCT} ${VERSION}" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG" >/dev/null
 rm -rf "$DMG_STAGE"
+trap - ERR
 
 if [[ "$DRY_RUN" == "true" ]]; then
     echo "==> [dry-run] Reverting version bump; skipping commit / tag / release / appcast."
