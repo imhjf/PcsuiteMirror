@@ -87,7 +87,8 @@ jobs:
   release:
     needs: check
     if: needs.check.outputs.should_run == 'true'
-    runs-on: macos-latest
+    # Intel pool avoids the free arm64 capacity queue (jobs otherwise time out after 15m queued).
+    runs-on: macos-13
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -101,8 +102,13 @@ jobs:
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Build Rust core + Swift bridge glue
-        run: "${{ github.workspace }}/../pcsuite-rs/crates/pcsuite-ffi/build-macos.sh"
+      - name: Build universal Rust core + Swift bridge glue
+        run: |
+          set -euo pipefail
+          "${{ github.workspace }}/../pcsuite-rs/crates/pcsuite-ffi/build-macos.sh" --universal
+          mkdir -p "${{ github.workspace }}/../pcsuite-rs/target/release"
+          cp "${{ github.workspace }}/../pcsuite-rs/target/universal/libpcsuite_ffi.a" \
+             "${{ github.workspace }}/../pcsuite-rs/target/release/libpcsuite_ffi.a"
 
       - name: Install xcodegen
         run: command -v xcodegen >/dev/null || brew install xcodegen
@@ -141,6 +147,7 @@ jobs:
           xcodebuild -project PcsuiteMirror.xcodeproj -scheme PcsuiteMirror \
             -configuration Release -derivedDataPath build/DD \
             CONFIGURATION_BUILD_DIR="$DIST_DIR" \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
           APP="$DIST_DIR/PcsuiteMirror.app"
           rm -rf "$DIST_DIR/PcsuiteMirror.swiftmodule" "$DIST_DIR/PcsuiteMirror.app.dSYM"
