@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 # scripts/release.sh — fork local release for imhjf/PcsuiteMirror.
 #
-# Builds the Release .app (unsigned by Xcode, then ad-hoc signed — NO Apple
-# Developer ID certificate or notarization needed), creates zip + DMG, bumps
-# CURRENT_PROJECT_VERSION (build number) by 1, commits the bump, tags v<VERSION>,
-# pushes to origin, publishes a GitHub Release on imhjf/PcsuiteMirror, signs the
-# zip with the fork's Sparkle Ed25519 private key, and commits + pushes an updated
-# appcast.xml so Sparkle clients can auto-update.
+# Builds the Release .app (unsigned by Xcode, then signed with a FIXED code-signing
+# certificate — self-signed or Developer ID, NO notarization needed — so macOS
+# TCC/notification permissions stay bound to the stable cert across updates),
+# creates zip + DMG, bumps CURRENT_PROJECT_VERSION (build number) by 1, commits
+# the bump, tags v<VERSION>, pushes to origin, publishes a GitHub Release on
+# imhjf/PcsuiteMirror, signs the zip with the fork's Sparkle Ed25519 private key,
+# and commits + pushes an updated appcast.xml so Sparkle clients can auto-update.
+#
+# Fixed code-signing identity (never falls back to ad-hoc `-`):
+#   CODESIGN_IDENTITY — common name or SHA-1 of a codesigning cert in keychain
+#                       (default: "PcsuiteMirror Local Sign").
+#   SIGN_CERT_P12 / SIGN_CERT_P12_PASSWORD — optional .p12 bundle to import into
+#                       the default keychain (authorized for /usr/bin/codesign).
 #
 # Sparkle Ed25519 private key (base64, never commit it) is read from, in order:
 #   1. SPARKLE_EDDSA_PRIVATE_KEY environment variable (base64 string), or
@@ -25,7 +32,7 @@
 #   ./scripts/release.sh 0.2.1 --notes-file docs/release-notes-0.2.0.md
 #   ./scripts/release.sh 0.2.1 --dry-run
 #
-# --dry-run: bumps + builds + ad-hoc signs + makes zip/DMG locally, but skips
+# --dry-run: bumps + builds + fixed-cert signs + makes zip/DMG locally, but skips
 #            commit, tag, push, GitHub Release and appcast, reverting project.yml
 #            afterwards so the tree stays clean.
 # --no-rust: skip building the Rust core (assumes ../pcsuite-rs lib already built).
@@ -83,9 +90,7 @@ DMG="${DIST_DIR}/${DMG_ASSET}"
 APP="${DIST_DIR}/${PRODUCT}.app"
 
 echo "==> Version $VERSION • Tag $TAG • Assets $ZIP_ASSET + $DMG_ASSET"
-if [[ "$DRY_RUN" == "false" ]]; then
-    echo "==> Ad-hoc signed, NOT Apple-notarized (first manual install needs right-click Open)"
-fi
+echo "==> Fixed-certificate signing (not Apple-notarized unless using Developer ID + notary)"
 
 # ── Pre-flight ──────────────────────────────────────────────────────
 echo "==> Pre-flight checks"
@@ -115,6 +120,31 @@ resolve_private_key() {
     [[ -f "$key_file" ]] || { echo "ERROR: Sparkle private key not found. Put the base64 key in $key_file (chmod 600), or set SPARKLE_EDDSA_PRIVATE_KEY." >&2; return 1; }
     tr -d '[:space:]' < "$key_file"
 }
+
+resolve_sign_identity() {
+    if [[ -n "${SIGN_CERT_P12:-}" ]]; then
+        [[ -f "$SIGN_CERT_P12" ]] || { echo "ERROR: SIGN_CERT_P12 not found: $SIGN_CERT_P12" >&2; return 1; }
+        security import "$SIGN_CERT_P12" -P "${SIGN_CERT_P12_PASSWORD:-}" -T /usr/bin/codesign >/dev/null \
+            || { echo "ERROR: failed to import $SIGN_CERT_P12 (wrong password?)" >&2; return 1; }
+    fi
+    local ident="${CODESIGN_IDENTITY:-PcsuiteMirror Local Sign}" hash line
+    line="$(security find-identity -v -p codesigning 2>/dev/null | grep -F "\"${ident}\"" | head -1 || true)"
+    if [[ -z "$line" && "$ident" =~ ^[0-9A-Fa-f]{40}$ ]]; then
+        line="$(security find-identity -v -p codesigning 2>/dev/null | grep -i "$ident" | head -1 || true)"
+    fi
+    [[ -n "$line" ]] || {
+        echo "ERROR: codesigning identity '${ident}' not found in keychain (refusing ad-hoc fallback)." >&2
+        echo "       Create a self-signed Code Signing cert named 'PcsuiteMirror Local Sign' in Keychain Access," >&2
+        echo "       or set CODESIGN_IDENTITY=<existing cert name>, or set SIGN_CERT_P12=/path/to/cert.p12." >&2
+        return 1
+    }
+    hash="$(echo "$line" | awk '{print $2}')"
+    printf '%s\n' "$hash"
+}
+
+SIGN_HASH="$(resolve_sign_identity)" || exit 1
+CERT_INFO="$(security find-identity -v -p codesigning | grep -i "$SIGN_HASH" | head -1)"
+echo "    codesign identity: $CERT_INFO"
 
 PRIVATE_KEY="$(resolve_private_key)" || exit 1
 [[ -n "$PRIVATE_KEY" ]] || { echo "ERROR: Sparkle private key is empty" >&2; exit 1; }
@@ -167,7 +197,7 @@ trap 'echo "ERROR: release aborted; reverting project.yml." >&2; revert_bump' ER
 
 xcodegen >/dev/null
 
-# ── Build the Release .app (Xcode unsigned, then ad-hoc sign) ───────
+# ── Build the Release .app (Xcode unsigned, then fixed-cert sign) ───
 echo "==> Cleaning ${DIST_DIR}"
 rm -rf "${DIST_DIR}"
 mkdir -p "${DIST_DIR}"
@@ -190,10 +220,19 @@ fi
 [[ -d "$APP" ]] || { echo "ERROR: built app missing at $APP" >&2; revert_bump; exit 1; }
 rm -rf "${DIST_DIR}/${PRODUCT}.swiftmodule" "${DIST_DIR}/${PRODUCT}.app.dSYM" "${DIST_DIR}/xcodebuild.log"
 
-echo "==> Ad-hoc signing ${PRODUCT}.app"
-codesign --force --deep --sign - "$APP"
+echo "==> Signing ${PRODUCT}.app with fixed identity ${SIGN_HASH} (inside-out Sparkle first)"
+SPARKLE_FW="$APP/Contents/Frameworks/Sparkle.framework"
+if [[ -d "$SPARKLE_FW" ]]; then
+    SC_SIGN=(codesign --force --sign "$SIGN_HASH")
+    [[ -f "$SPARKLE_FW/Versions/B/XPCServices/Installer.xpc" ]] && "${SC_SIGN[@]}" "$SPARKLE_FW/Versions/B/XPCServices/Installer.xpc"
+    [[ -d "$SPARKLE_FW/Versions/B/XPCServices/Downloader.xpc" ]] && "${SC_SIGN[@]}" --preserve-metadata=entitlements "$SPARKLE_FW/Versions/B/XPCServices/Downloader.xpc"
+    [[ -f "$SPARKLE_FW/Versions/B/Autoupdate" ]] && "${SC_SIGN[@]}" "$SPARKLE_FW/Versions/B/Autoupdate"
+    [[ -d "$SPARKLE_FW/Versions/B/Updater.app" ]] && "${SC_SIGN[@]}" "$SPARKLE_FW/Versions/B/Updater.app"
+    "${SC_SIGN[@]}" "$SPARKLE_FW"
+fi
+codesign --force --sign "$SIGN_HASH" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
-codesign -d --verbose=2 "$APP" 2>&1 | grep -E "^(Identifier|TeamIdentifier|Signature)" || true
+codesign -dvvv "$APP" 2>&1 | grep -E "^(Authority|TeamIdentifier|Identifier|Signature)" || true
 
 # ── Package zip + DMG (no notarization / stapling in fork-local mode) ─
 echo "==> Creating ${ZIP_ASSET}"
@@ -212,7 +251,7 @@ trap - ERR
 if [[ "$DRY_RUN" == "true" ]]; then
     echo "==> [dry-run] Reverting version bump; skipping commit / tag / release / appcast."
     revert_bump
-    echo "    Artifacts (ad-hoc signed, not notarized):"
+    echo "    Artifacts (signed with ${SIGN_HASH}, not Apple-notarized):"
     echo "      $ZIP"
     echo "      $DMG"
     exit 0
@@ -273,7 +312,7 @@ git push origin HEAD:main
 
 echo
 echo "================================================================"
-echo "Release ${TAG} published (ad-hoc signed, not Apple-notarized)"
+echo "Release ${TAG} published (signed with fixed cert ${SIGN_HASH}; TCC stays stable across builds signed by this cert)"
 echo "  .zip : ${ZIP}"
 echo "  .dmg : ${DMG}"
 echo "  URL  : ${RELEASE_LINK}"

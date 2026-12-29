@@ -35,8 +35,9 @@ branch so far: `feat/phone-notification-filters`.
   GitHub Release 到 `imhjf/PcsuiteMirror` → 用 Secret 私钥 `sign_update --ed-key-file -`
   签名并更新 `appcast.xml`。发版前请确保本地/远端 `project.yml` 的 `MARKETING_VERSION`
   已改成目标版本（tag 触发除外）。
-- **本地脚本发版（`scripts/release.sh`，已改为 fork 可用）**： `./scripts/release.sh <X.Y.Z>` 在本地
-  编 `../pcsuite-rs` + Release 包 → ad-hoc 签名（不需要苹果 Developer ID 证书或公证）→ zip + DMG →
+- **本地脚本发版（`scripts/release.sh`，固定证书签名，避免更新后权限失效）**： `./scripts/release.sh <X.Y.Z>`
+  在本地编 `../pcsuite-rs` + Release 包 → 固定证书内向外签 Sparkle 再签 App（不需要苹果公证；强制要求
+  固定代码签名证书，找不到就 pre-flight 退出、绝不退回 ad-hoc）→ zip + DMG →
   构建号 +1、commit/tag/push 到 `origin` 的 `main` → 发到 `imhjf/PcsuiteMirror` Release → 用私钥
   `sign_update --ed-key-file -` 签名并更新 `appcast.xml`。私钥读取顺序：`SPARKLE_EDDSA_PRIVATE_KEY`
   环境变量 > `$SPARKLE_EDDSA_KEY_FILE` > `~/.config/pcsuitemirror/eddsa-private-key.txt`（与钥匙串无关）。
