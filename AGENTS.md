@@ -41,6 +41,10 @@ branch so far: `feat/phone-notification-filters`.
   构建号 +1、commit/tag/push 到 `origin` 的 `main` → 发到 `imhjf/PcsuiteMirror` Release → 用私钥
   `sign_update --ed-key-file -` 签名并更新 `appcast.xml`。私钥读取顺序：`SPARKLE_EDDSA_PRIVATE_KEY`
   环境变量 > `$SPARKLE_EDDSA_KEY_FILE` > `~/.config/pcsuitemirror/eddsa-private-key.txt`（与钥匙串无关）。
+  代码签名证书用 `CODESIGN_IDENTITY`（名称或 SHA-1，默认 `PcsuiteMirror Local Sign`）或
+  `SIGN_CERT_P12` / `SIGN_CERT_P12_PASSWORD` 导入（自签根证书 CA:TRUE 的 P12 导入后可能不被
+  `security find-identity` 配对，推荐 Keychain Access 直接建或用 CA:FALSE + codeSigning 的 P12）。
+  跨机发版务必共用**同一个**证书，TCC 权限才跨版本继承。
   必须在 `main` 分支、干净工作区上跑；`--dry-run` 只本地打包并还原 `project.yml`，不推送；`--no-rust`
   跳过 Rust 编译（用已编好的 `target/release/libpcsuite_ffi.a`）。
 
