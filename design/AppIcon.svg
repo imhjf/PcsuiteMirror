@@ -1,74 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Concept E: Apple-style two-phone base, clean origami-crane silhouette -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="bg" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
-      <stop offset="0"   stop-color="#8fd2ef"/>
-      <stop offset="0.5" stop-color="#6f8ef0"/>
-      <stop offset="1"   stop-color="#5d44d8"/>
+    <linearGradient id="tileBg" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#edf2f8"/>
     </linearGradient>
-    <radialGradient id="bgGloss" cx="430" cy="220" r="620" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-    </radialGradient>
-
-    <linearGradient id="darkPhone" x1="295" y1="195" x2="545" y2="665" gradientUnits="userSpaceOnUse">
-      <stop offset="0"   stop-color="#3d4760"/>
-      <stop offset="1"   stop-color="#242a3c"/>
-    </linearGradient>
-    <linearGradient id="whitePhone" x1="430" y1="260" x2="705" y2="740" gradientUnits="userSpaceOnUse">
-      <stop offset="0"   stop-color="#ffffff"/>
-      <stop offset="1"   stop-color="#e9ebf6"/>
-    </linearGradient>
-
-    <!-- crane palette -->
-    <linearGradient id="craneBody" x1="0" y1="0" x2="200" y2="210" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#f1746a"/>
-      <stop offset="1" stop-color="#dc4f48"/>
-    </linearGradient>
-    <linearGradient id="craneGold" x1="170" y1="130" x2="45" y2="232" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#f6d177"/>
-      <stop offset="1" stop-color="#eebf52"/>
-    </linearGradient>
-
-    <clipPath id="tileClip"><rect x="100" y="100" width="824" height="824" rx="185" ry="185"/></clipPath>
-    <filter id="shDark" x="-60%" y="-60%" width="220%" height="220%">
-      <feDropShadow dx="0" dy="16" stdDeviation="22" flood-color="#221b46" flood-opacity="0.35"/>
+    <clipPath id="tileClip"><rect x="100" y="100" width="824" height="824" rx="186" ry="186"/></clipPath>
+    <filter id="birdShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#1a2b4c" flood-opacity="0.16"/>
     </filter>
-    <filter id="shWhite" x="-60%" y="-60%" width="220%" height="220%">
-      <feDropShadow dx="0" dy="20" stdDeviation="26" flood-color="#221b46" flood-opacity="0.32"/>
-    </filter>
-    <filter id="shCrane" x="-40%" y="-40%" width="180%" height="180%">
-      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#7a3b38" flood-opacity="0.25"/>
-    </filter>
+    <defs><mask id="master_svg0_22_22511" style="mask-type:alpha" maskUnits="objectBoundingBox"><g><path d="M57.98218799362183,15.671643257141113L10.884087993621826,60.61084325714111C9.980297993621827,61.47314325714111,10.843937993621825,62.968143257141115,12.042467993621827,62.61594325714111L37.681387993621826,55.08254325714111C39.74958799362182,54.47494325714111,41.445687993621824,52.98814325714111,42.318987993621825,51.01744325714111L57.98218799362183,15.671643257141113Z" fill-rule="evenodd" fill="#FFFFFF" fill-opacity="1"/></g></mask><linearGradient x1="0" y1="0.5" x2="0.708671027836499" y2="0.2197577575406977" id="master_svg1_1_31"><stop offset="0%" stop-color="#FFD262" stop-opacity="1"/><stop offset="100%" stop-color="#E3AF2D" stop-opacity="1"/></linearGradient></defs>
   </defs>
-
   <g clip-path="url(#tileClip)">
-    <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="url(#bg)"/>
-    <rect x="100" y="100" width="824" height="824" fill="url(#bgGloss)"/>
-
-    <!-- back (dark) phone -->
-    <g filter="url(#shDark)">
-      <rect x="295" y="195" width="250" height="470" rx="54" ry="54" fill="url(#darkPhone)"/>
-      <rect x="298" y="198" width="244" height="464" rx="51" ry="51" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="2.5"/>
+    <rect x="100" y="100" width="824" height="824" rx="186" ry="186" fill="url(#tileBg)"/>
+    <g filter="url(#birdShadow)">
+      <g transform="translate(245 248) scale(8.4)">
+        <g><g><g><path d="M57.98218799362183,15.671643257141113L10.884087993621826,60.61084325714111C9.980297993621827,61.47314325714111,10.843937993621825,62.968143257141115,12.042467993621827,62.61594325714111L37.681387993621826,55.08254325714111C39.74958799362182,54.47494325714111,41.445687993621824,52.98814325714111,42.318987993621825,51.01744325714111L57.98218799362183,15.671643257141113Z" fill-rule="evenodd" fill="#FFD262" fill-opacity="1"/></g><g mask="url(#master_svg0_22_22511)"><g style="opacity:0.3456333577632904;"><path d="M25.836896419525146,35.016966819763184L28.013106419525148,67.37836681976319L41.02129641952514,52.87366681976319L25.836896419525146,35.016966819763184Z" fill-rule="evenodd" fill="url(#master_svg1_1_31)" fill-opacity="1"/></g></g></g><g><path d="M2.6877,0.070888L56.6338,14.3903C58.2415,14.8171,59.2037,16.4851,58.783,18.1159C58.7313,18.3165,58.6595,18.5113,58.5688,18.6972L42.0973,52.2887C41.628,53.2458,40.8107,53.9874,39.8126,54.3617L38.6201,54.8089Q37.8122,55.0474,37.8148,55.0422C39.868,54.3078,40.4212,52.8795,38.8277,50.9904L0.486293,3.55516C-0.26474,2.62599,-0.131041,1.25513,0.784917,0.493268C1.31594,0.0515762,2.02336,-0.105456,2.6877,0.070888Z" fill-rule="evenodd" fill="#EE394E" fill-opacity="1"/></g><g transform="matrix(1,2.4492937051703357e-16,-2.4492937051703357e-16,1,0,-1.1546319456101628e-14)"><path d="M48.45393753051758,10.58444047805786L58.56763753051758,13.149350478057862C59.68133753051758,13.431800478057863,60.83803753051758,12.879270478057862,61.31823753051758,11.835440478057862L63.359637530517574,7.398050478057861C63.60953753051758,6.854807478057861,63.10373753051758,6.269936478057861,62.53013753051758,6.4388714780578615L48.45393753051758,10.58444047805786Z" fill-rule="evenodd" fill="#000000" fill-opacity="1"/></g></g>
+      </g>
     </g>
-
-    <!-- front (frosted white) phone -->
-    <g filter="url(#shWhite)">
-      <rect x="430" y="260" width="275" height="480" rx="58" ry="58" fill="url(#whitePhone)"/>
-      <rect x="433" y="263" width="269" height="474" rx="55" ry="55" fill="none" stroke="#ffffff" stroke-opacity="0.9" stroke-width="2"/>
-    </g>
-
-    <!-- origami crane (local box ~258 x 232) -->
-    <g filter="url(#shCrane)" transform="translate(459.1 402.6) scale(0.84)">
-      <!-- gold lower wing (creased off the body) -->
-      <polygon points="110,130 168,198 45,232" fill="url(#craneGold)"/>
-      <!-- coral body -->
-      <polygon points="0,0 230,56 168,198" fill="url(#craneBody)"/>
-      <!-- head / beak -->
-      <polygon points="200,28 258,24 230,58" fill="#20242e"/>
-    </g>
-
-    <rect x="101.5" y="101.5" width="821" height="821" rx="183.5" ry="183.5" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="3"/>
+    <rect x="101.5" y="101.5" width="821" height="821" rx="184.5" ry="184.5" fill="none" stroke="#000000" stroke-opacity="0.06" stroke-width="3"/>
   </g>
 </svg>

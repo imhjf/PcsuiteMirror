@@ -2255,9 +2255,10 @@ final class AppModel: ObservableObject {
                 }
             }
             guard PhoneNotificationFilter.shouldForward(
-                appKey: key, blockedApps: self.blockedNotificationApps,
+                appKey: key, appName: notification.appName,
+                blockedApps: self.blockedNotificationApps,
                 suppressWhenRunning: self.notifySuppressWhenDesktopRunning,
-                isRunning: DesktopAppStatus.isRunning(bundleIdentifier:)
+                isDesktopRunning: DesktopAppStatus.isRunning(appKey:appName:)
             ) else {
                 log("notification suppressed (filtered): app=\(notification.appName) pkg=\(notification.packageName)")
                 return

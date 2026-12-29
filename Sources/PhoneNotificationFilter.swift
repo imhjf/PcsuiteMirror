@@ -54,14 +54,33 @@ struct DesktopAppRule {
 }
 
 enum PhoneNotificationFilter {
-    /// Verified desktop counterparts. Bundle ids are matched by exact equality —
-    /// never by prefix, or helper processes left behind after quitting WeChat
-    /// (e.g. IPCHelper) would keep suppressing phone notifications forever.
+    /// Known desktop counterparts; bundle ids match by exact equality so helper
+    /// processes never count. Unlisted apps fall back to DesktopAppStatus matching.
     static let desktopRules: [DesktopAppRule] = [
         DesktopAppRule(
             androidPackage: "com.tencent.mm",
             aliases: ["微信", "WeChat", "Weixin"],
             bundleIdentifiers: ["com.tencent.xinWeChat"]
+        ),
+        DesktopAppRule(
+            androidPackage: "com.tencent.mobileqq",
+            aliases: ["QQ"],
+            bundleIdentifiers: ["com.tencent.qq"]
+        ),
+        DesktopAppRule(
+            androidPackage: "com.alibaba.android.rimet",
+            aliases: ["钉钉", "DingTalk"],
+            bundleIdentifiers: ["com.dingtalk.mac", "5ZSL2CJU2T.com.dingtalk.mac"]
+        ),
+        DesktopAppRule(
+            androidPackage: "com.tencent.wework",
+            aliases: ["企业微信", "WeCom", "WeChat Work"],
+            bundleIdentifiers: ["com.tencent.WeWorkMac"]
+        ),
+        DesktopAppRule(
+            androidPackage: "com.ss.android.lark",
+            aliases: ["飞书", "Feishu", "Lark"],
+            bundleIdentifiers: ["com.bytedance.lark.mac"]
         )
     ]
 
@@ -89,32 +108,51 @@ enum PhoneNotificationFilter {
         return "name:\(normalizedName(name))"
     }
 
-    static func desktopBundleIdentifiers(forAppKey appKey: String?) -> [String] {
-        guard let appKey, appKey.hasPrefix("package:") else { return [] }
+    static func desktopRule(forAppKey appKey: String?) -> DesktopAppRule? {
+        guard let appKey, appKey.hasPrefix("package:") else { return nil }
         let pkg = String(appKey.dropFirst("package:".count))
-        return desktopRules.first { $0.androidPackage == pkg }?.bundleIdentifiers ?? []
+        return desktopRules.first { $0.androidPackage == pkg }
+    }
+
+    private static let presetEntries: [(packageName: String, nameKey: String)] = [
+        ("com.tencent.mm", "WeChat"),
+        ("com.tencent.mobileqq", "QQ"),
+        ("com.alibaba.android.rimet", "DingTalk"),
+        ("com.tencent.wework", "WeCom"),
+        ("com.ss.android.lark", "Feishu"),
+        ("com.eg.android.AlipayGphone", "Alipay"),
+        ("com.taobao.taobao", "Taobao"),
+        ("com.jingdong.app.mall", "JD.com"),
+        ("com.xunmeng.pinduoduo", "Pinduoduo"),
+        ("com.sankuai.meituan", "Meituan"),
+        ("com.ss.android.ugc.aweme", "Douyin"),
+        ("com.smile.gifmaker", "Kuaishou"),
+        ("com.xingin.xhs", "Xiaohongshu"),
+        ("com.sina.weibo", "Weibo"),
+        ("tv.danmaku.bili", "bilibili")
+    ]
+
+    static let presetApps: [KnownNotificationApp] = presetEntries.map {
+        KnownNotificationApp(id: "package:\($0.packageName)",
+                             displayName: $0.nameKey, packageName: $0.packageName)
     }
 
     /// Localization key for built-in preset names in settings; nil for apps we
     /// don't preset (their observed phone-side name is shown verbatim).
     static func builtInDisplayNameKey(forAppKey appKey: String) -> String? {
-        switch appKey {
-        case "package:com.tencent.mm": return "WeChat"
-        default: return nil
-        }
+        guard appKey.hasPrefix("package:") else { return nil }
+        let pkg = String(appKey.dropFirst("package:".count))
+        return presetEntries.first { $0.packageName == pkg }?.nameKey
     }
 
     /// Order: block list first (never queries AppKit for a blocked app), then
-    /// suppress-while-desktop-app-running, else forward. Unknown or unmapped apps
-    /// always pass the running check.
-    static func shouldForward(appKey: String?, blockedApps: Set<String>,
+    /// suppress-while-desktop-app-running, else forward.
+    static func shouldForward(appKey: String?, appName: String? = nil,
+                              blockedApps: Set<String>,
                               suppressWhenRunning: Bool,
-                              isRunning: (String) -> Bool) -> Bool {
+                              isDesktopRunning: (String?, String?) -> Bool) -> Bool {
         if let appKey, blockedApps.contains(appKey) { return false }
-        if suppressWhenRunning {
-            let bundles = desktopBundleIdentifiers(forAppKey: appKey)
-            if bundles.contains(where: isRunning) { return false }
-        }
+        if suppressWhenRunning, isDesktopRunning(appKey, appName) { return false }
         return true
     }
 
@@ -171,8 +209,50 @@ struct PhoneNotificationDeduplicator {
 }
 
 enum DesktopAppStatus {
-    static func isRunning(bundleIdentifier: String) -> Bool {
-        NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
-            .contains { !$0.isTerminated }
+    private static let ignoredPackageTokens: Set<String> = [
+        "android", "client", "mobile", "phone", "app", "apps"
+    ]
+
+    static func isRunning(appKey: String?, appName: String?) -> Bool {
+        let rule = PhoneNotificationFilter.desktopRule(forAppKey: appKey)
+        for bundleId in rule?.bundleIdentifiers ?? [] {
+            if NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
+                .contains(where: { !$0.isTerminated }) {
+                return true
+            }
+        }
+
+        var packageName = ""
+        if let appKey, appKey.hasPrefix("package:") {
+            packageName = String(appKey.dropFirst("package:".count))
+        }
+        var names: Set<String> = []
+        for candidate in (rule?.aliases ?? []) + [appName].compactMap({ $0 }) {
+            let n = normalize(candidate)
+            if n.count >= 2 { names.insert(n) }
+        }
+        if let appKey, appKey.hasPrefix("name:") {
+            let n = normalize(String(appKey.dropFirst("name:".count)))
+            if n.count >= 2 { names.insert(n) }
+        }
+        let pkgToken = packageName.split(separator: ".").last.map(String.init)?.lowercased() ?? ""
+        let checkPkgToken = pkgToken.count >= 4 && !ignoredPackageTokens.contains(pkgToken)
+
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && !app.isTerminated {
+            if let name = app.localizedName.map(normalize), names.contains(name) {
+                return true
+            }
+            guard let bundleId = app.bundleIdentifier?.lowercased() else { continue }
+            if !packageName.isEmpty && bundleId == packageName.lowercased() { return true }
+            if checkPkgToken, bundleId.split(separator: ".").last == Substring(pkgToken) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func normalize(_ value: String) -> String {
+        value.precomposedStringWithCanonicalMapping.lowercased()
+            .filter { !$0.isWhitespace }
     }
 }

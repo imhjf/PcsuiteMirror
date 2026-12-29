@@ -109,10 +109,22 @@
 "Ignore notifications while the Mac app is running" = "Ignore notifications while the Mac app is running";
 "Always block notifications from" = "Always block notifications from";
 "Manage…" = "Manage…";
-"Currently applies to WeChat. While its Mac app is running, phone notifications from it are skipped (even if you have signed out of WeChat); quit the Mac app to resume forwarding." = "Currently applies to WeChat. While its Mac app is running, phone notifications from it are skipped (even if you have signed out of WeChat); quit the Mac app to resume forwarding.";
+"When you have the same app open on your Mac, its phone notifications stay quiet." = "When you have the same app open on your Mac, its phone notifications stay quiet.";
 "WeChat" = "WeChat";
+"DingTalk" = "DingTalk";
+"WeCom" = "WeCom";
+"Feishu" = "Feishu";
+"Alipay" = "Alipay";
+"Taobao" = "Taobao";
+"JD.com" = "JD.com";
+"Pinduoduo" = "Pinduoduo";
+"Meituan" = "Meituan";
+"Douyin" = "Douyin";
+"Kuaishou" = "Kuaishou";
+"Xiaohongshu" = "Xiaohongshu";
+"Weibo" = "Weibo";
 "Done" = "Done";
-"Apps will appear here after their first notification." = "Apps will appear here after their first notification.";
+"Apps will appear here after their first notification." = "Other apps will appear here after their first notification.";
 
 /* verify-code notification */
 "Verification code" = "Verification code";

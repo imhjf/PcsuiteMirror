@@ -53,8 +53,11 @@ branch so far: `feat/phone-notification-filters`.
 - 手机通知 FFI 五列为 `appName\ttitle\tcontent\tpackageName\tpendingIntentId`，
   解析在 `Sources/PhoneNotificationFilter.swift` 从尾部取包名和 Int64 ID（兼容正文含 Tab）。
 - 规则优先级：总开关 → 始终屏蔽黑名单（`package:`/`name:` key）→ Mac 客户端运行中自动忽略
-  （默认开，内置微信 Android `com.tencent.mm` ↔ Mac `com.tencent.xinWeChat` 精确 bundle id
-  匹配，禁用前缀匹配以免 IPCHelper 误判）→ 正常转发。
+  （默认开，`DesktopAppStatus` 先按内置对应表精确匹配 bundle id，再对普通 GUI 应用按应用名、
+  Android 包名末段 token 匹配，排除 android/client/mobile/app 等泛词；`shouldForward` 走
+  `isDesktopRunning` 闭包）→ 正常转发。
+- 屏蔽列表默认展示常用应用预设（`PhoneNotificationFilter.presetApps`，未勾选不屏蔽），
+  收到其他应用首条通知后自动并入 `knownNotificationApps` 置顶展示；名称走本地化 key。
 - 去重只做 2 秒极短窗口内的完全同项去重（`PhoneNotificationDeduplicator`，键为
   package/appName + title + body + pendingIntentId）：手机有时会在控制 WS 上把同一条
   通知毫秒级推两遍；窗口外的「1个联系人发来1条消息」相同文案不拦截，避免误吞新消息。

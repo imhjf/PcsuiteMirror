@@ -257,7 +257,7 @@ struct NotificationsTab: View {
             } header: {
                 Text(L("Phone notification filters"))
             } footer: {
-                Text(L("Currently applies to WeChat. While its Mac app is running, phone notifications from it are skipped (even if you have signed out of WeChat); quit the Mac app to resume forwarding."))
+                Text(L("When you have the same app open on your Mac, its phone notifications stay quiet."))
             }
         }
         .formStyle(.grouped)
@@ -274,16 +274,15 @@ private struct NotificationBlockListSheet: View {
 
     private var apps: [KnownNotificationApp] {
         var result = model.knownNotificationApps
-        let knownIds = Set(result.map(\.id))
+        var knownIds = Set(result.map(\.id))
+        for app in PhoneNotificationFilter.presetApps where !knownIds.contains(app.id) {
+            result.append(app)
+            knownIds.insert(app.id)
+        }
         for key in model.blockedNotificationApps.sorted() where !knownIds.contains(key) {
             let pkg = key.hasPrefix("package:") ? String(key.dropFirst("package:".count)) : ""
             result.append(KnownNotificationApp(
                 id: key, displayName: pkg.isEmpty ? key : pkg, packageName: pkg))
-        }
-        let wechatId = "package:com.tencent.mm"
-        if !result.contains(where: { $0.id == wechatId }) {
-            result.insert(KnownNotificationApp(
-                id: wechatId, displayName: "WeChat", packageName: "com.tencent.mm"), at: 0)
         }
         return result
     }
@@ -307,11 +306,9 @@ private struct NotificationBlockListSheet: View {
 
             Divider()
             HStack {
-                if apps.count <= 1 {
-                    Text(L("Apps will appear here after their first notification."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                Text(L("Apps will appear here after their first notification."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Button(L("Done")) { dismiss() }
                     .keyboardShortcut(.defaultAction)
