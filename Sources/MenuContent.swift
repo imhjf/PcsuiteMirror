@@ -26,10 +26,22 @@ struct MenuContent: View {
         if let note = model.fileTransferNote {
             Text(note)           // transient file-transfer status
         }
+        if let note = model.backupNote {
+            Text(note)           // whole-device backup status
+        }
+        if let note = model.appWindowNote {
+            Text(note)           // app-window status
+        }
         // Connected, but the phone never connected back to the clipboard relay:
-        // nothing syncs, and nothing else would say so.
+        // text still syncs over the control link, images don't, and nothing else
+        // would say so.
         if model.isConnected && model.clipboardLink == .down {
-            Text(L("Clipboard not syncing — reconnect to restore"))
+            Text(L("Clipboard syncs text only — images unavailable"))
+        }
+        // Account mode token expired (connection centre or cloud transfer):
+        // keep a one-click re-login item right at the top of the menu.
+        if model.cloudAccountActive && model.cloudAuthExpired {
+            Button(L("vivo account expired — Sign in again…")) { model.reloginVivoAccount() }
         }
 
         Divider()
@@ -86,7 +98,7 @@ struct MenuContent: View {
             if model.cloudAccountActive {
                 Text(L("Phones on this account"))
                 if model.cloudPhones.isEmpty {
-                    Text(L("No phones listed yet."))
+                    Text(model.cloudAuthExpired ? L("Sign in again to refresh phones.") : L("No phones listed yet."))
                 }
                 ForEach(model.cloudPhones) { phone in
                     Button(cloudPhoneLabel(phone)) { model.connectCloud(phone) }
@@ -174,6 +186,13 @@ struct MenuContent: View {
                 NSApp.activate(ignoringOtherApps: true)
             }
             Button(L("Send Files to Phone…")) { model.pushFiles(pickFilesToSend()) }
+            // The phone refuses whole-device backup over Wi-Fi; say so rather
+            // than hide the row.
+            if model.connectedOverUSB {
+                Button(L("Back Up Phone to This Mac…")) { model.openPhoneBackup() }
+            } else {
+                Button(L("Back Up Phone (USB only)")) {}.disabled(true)
+            }
         }
         Divider()
         Button(L("Disconnect")) { model.disconnect() }

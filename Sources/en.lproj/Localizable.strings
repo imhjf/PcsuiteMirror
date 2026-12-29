@@ -6,7 +6,7 @@
 "Connection failed" = "Connection failed";
 "Last error" = "Last error";
 "click to copy details" = "click to copy details";
-"Clipboard not syncing — reconnect to restore" = "Clipboard not syncing — reconnect to restore";
+"Clipboard syncs text only — images unavailable" = "Clipboard syncs text only — images unavailable";
 
 /* transport labels */
 "via USB" = "USB";
@@ -274,3 +274,102 @@
 "Current version" = "Current version";
 "Updates" = "Updates";
 "Updates are signed and verified before they install. A background check that finds one shows it in the menu instead of interrupting you." = "Updates are signed and verified before they install. A background check that finds one shows it in the menu instead of interrupting you.";
+
+/* Agent (MCP server) */
+"agent in control" = "agent in control";
+"Agent" = "Agent";
+"Enable MCP server" = "Enable MCP server";
+"Status" = "Status";
+"Running at %@" = "Running at %@";
+"Starting…" = "Starting…";
+"Stopped" = "Stopped";
+"Agent (MCP) Service" = "Agent (MCP) Service";
+"Lets AI agents on this Mac (Claude Code, Codex, …) see and operate the connected phone through the Model Context Protocol: screenshots, taps and typing, phone files. Only programs on this Mac can connect, and only with the token below. With no mirror window open, an agent that uses the screen starts a background stream — the phone shows it is being cast — which stops 60 seconds after its last screen action." = "Lets AI agents on this Mac (Claude Code, Codex, …) see and operate the connected phone through the Model Context Protocol: screenshots, taps and typing, phone files. Only programs on this Mac can connect, and only with the token below. With no mirror window open, an agent that uses the screen starts a background stream — the phone shows it is being cast — which stops 60 seconds after its last screen action.";
+"Allow renaming and deleting phone files" = "Allow renaming and deleting phone files";
+"Permissions" = "Permissions";
+"Agents can always browse, download and upload files and create folders. A file deleted on the phone can't be restored from here. Clients read the list of tools when they connect, so reconnect them after changing this (in Claude Code: /mcp)." = "Agents can always browse, download and upload files and create folders. A file deleted on the phone can't be restored from here. Clients read the list of tools when they connect, so reconnect them after changing this (in Claude Code: /mcp).";
+"Port" = "Port";
+"Port must be between 1024 and 65535." = "Port must be between 1024 and 65535.";
+"Press Return to apply a port change." = "Press Return to apply a port change.";
+"Network" = "Network";
+"Token" = "Token";
+"Copy" = "Copy";
+"Reset Token" = "Reset Token";
+"Can't read the access token from the keychain." = "Can't read the access token from the keychain.";
+"Cannot listen on port %d: %@" = "Cannot listen on port %d: %@";
+"Clients send it as “Authorization: Bearer <token>”. Resetting it locks out every client until it is given the new one." = "Clients send it as “Authorization: Bearer <token>”. Resetting it locks out every client until it is given the new one.";
+"Claude Code" = "Claude Code";
+"Generic JSON (mcpServers)" = "Generic JSON (mcpServers)";
+"Client Configuration" = "Client Configuration";
+"Other clients need the same URL and token header; see their documentation for the exact syntax." = "Other clients need the same URL and token header; see their documentation for the exact syntax.";
+"No client connected." = "No client connected.";
+"Connected Clients" = "Connected Clients";
+"No calls yet." = "No calls yet.";
+"Recent Calls" = "Recent Calls";
+"Reset the token?" = "Reset the token?";
+"Every client set up with the current token loses access until you give it the new one." = "Every client set up with the current token loses access until you give it the new one.";
+
+/* App windows */
+"Open “%@” in a New Window" = "Open “%@” in a New Window";
+"At most %d app windows at a time" = "At most %d app windows at a time";
+"Couldn't open the app window: %@" = "Couldn't open the app window: %@";
+"Open an App in a New Window" = "Open an App in a New Window";
+"Recently Used" = "Recently Used";
+"“%@” window closed" = "“%@” window closed";
+"The app quit on the phone" = "The app quit on the phone";
+"The app opened a privacy page, which can't be shown in a window" = "The app opened a privacy page, which can't be shown in a window";
+"Picture-in-picture is on on the phone" = "Picture-in-picture is on on the phone";
+"A floating window is open on the phone" = "A floating window is open on the phone";
+"The phone is in split screen" = "The phone is in split screen";
+"The phone is in a special mode" = "The phone is in a special mode";
+"The phone is showing a privacy page" = "The phone is showing a privacy page";
+"Please continue on the phone" = "Please continue on the phone";
+"The phone couldn't start the app in a window" = "The phone couldn't start the app in a window";
+"The phone interrupted the window" = "The phone interrupted the window";
+"The phone couldn't create the window (code %d)" = "The phone couldn't create the window (code %d)";
+
+/* Whole-device backup */
+"Back Up Phone to This Mac…" = "Back Up Phone to This Mac…";
+"Back Up Phone (USB only)" = "Back Up Phone (USB only)";
+"Not connected" = "Not connected";
+"Turn off Super Power Saving on the phone to back up" = "Turn off Super Power Saving on the phone to back up";
+"Backup page opened on the phone — continue there" = "Backup page opened on the phone — continue there";
+"Couldn't open the phone's backup page: %@" = "Couldn't open the phone's backup page: %@";
+"Backup: getting ready" = "Backup: getting ready";
+"Backup: in progress…" = "Backup: in progress…";
+"Backup: %d%% done…" = "Backup: %d%% done…";
+"Backup complete" = "Backup complete";
+"Backup failed" = "Backup failed";
+"Backup finished" = "Backup finished";
+"Backup cancelled" = "Backup cancelled";
+"Backup: preparing data…" = "Backup: preparing data…";
+"Backup: cancelling…" = "Backup: cancelling…";
+"Restore: getting ready" = "Restore: getting ready";
+"Restore: in progress…" = "Restore: in progress…";
+"Restore failed" = "Restore failed";
+"Restore complete" = "Restore complete";
+"Restore finished" = "Restore finished";
+"Restore cancelled" = "Restore cancelled";
+"Restore: checking for duplicates…" = "Restore: checking for duplicates…";
+"Restore: cancelling…" = "Restore: cancelling…";
+
+/* vivo account QR sign-in & expiry */
+"Couldn't extract the QR code automatically. You can retry or switch to web login." = "Couldn't extract the QR code automatically. You can retry or switch to web login.";
+"Couldn't load the QR code." = "Couldn't load the QR code.";
+"Back to QR code" = "Back to QR code";
+"Use web login" = "Use web login";
+"Sign in to vivo account" = "Sign in to vivo account";
+"On your phone, open Settings → vivo account and scan this code." = "On your phone, open Settings → vivo account and scan this code.";
+"Loading QR code…" = "Loading QR code…";
+"Scanned — confirm on your phone" = "Scanned — confirm on your phone";
+"QR code expired" = "QR code expired";
+"Retry" = "Retry";
+"Waiting for scan…" = "Waiting for scan…";
+"Scan with another account" = "Scan with another account";
+"Session expired — sign in again to keep cloud transfer and account sync working." = "Session expired — sign in again to keep cloud transfer and account sync working.";
+"Sign in again…" = "Sign in again…";
+"Shows a QR code to scan with your phone." = "Shows a QR code to scan with your phone.";
+"vivo account expired" = "vivo account expired";
+"Click to sign in again by QR code." = "Click to sign in again by QR code.";
+"vivo account expired — Sign in again…" = "vivo account expired — Sign in again…";
+"Sign in again to refresh phones." = "Sign in again to refresh phones.";

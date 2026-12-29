@@ -29,15 +29,15 @@ enum USBLink: String {
 }
 
 /// The clipboard's own link: the phone connected back to our 8904 relay, which
-/// every clipboard frame rides (see `wait_clipboard_link` in the bridge). A
-/// session can be otherwise healthy with this down — then nothing syncs either way.
+/// clipboard images ride (see `wait_clipboard_link` in the bridge). A session can
+/// be otherwise healthy with this down — text then syncs over the control link.
 enum ClipLink: String {
     /// Clipboard sync isn't enabled on this session.
     case off
     /// Handshake running; the phone hasn't connected yet.
     case pending
     case up
-    /// The phone didn't connect in time, or its connection ended.
+    /// The phone didn't connect in time, or its connection ended: text only.
     case down
 }
 
@@ -78,6 +78,9 @@ final class SessionController {
     /// A phone notification was forwarded. Delivered on the main queue while
     /// connected (if the notify feature is armed).
     var onNotification: ((PhoneNotification) -> Void)?
+    /// An event from the phone's backup app, as the core's JSON object (see
+    /// `pcsuite_core::backup::start`). Delivered on the main queue; USB sessions only.
+    var onBackupEvent: (([String: Any]) -> Void)?
     /// The phone's connection center asked this PC to do something with one of its
     /// function buttons: `(name, msgId)` — `openVivoScreen` is its 「投屏」,
     /// `closeVivoScreen` stops it. Delivered on the main queue; the handler owns the
@@ -105,6 +108,10 @@ final class SessionController {
     /// `onPrivacy` because the phone reports foreground-window privacy as "clear" even
     /// while the keyguard is locked.
     var onLock: ((Bool) -> Void)?
+    /// A `BG_CAST:` message from the phone while mirroring: its foreground app
+    /// (`appPackageName`, `appName`, `appBgCastType`), or app-window news.
+    /// Delivered on the main queue.
+    var onBgCast: (([String: Any]) -> Void)?
     /// Phone IME state, delivered on the main queue while mirroring:
     /// `(active, hasCaret, caretX, caretY)`. `active` = a text field is focused
     /// (so the keyboard should type); `caret*` is the on-device caret in mirror
@@ -136,10 +143,12 @@ final class SessionController {
 
     private var verifyDone: DispatchSemaphore?
     private var notifyDone: DispatchSemaphore?
+    private var backupDone: DispatchSemaphore?
     private var centerDone: DispatchSemaphore?
     private var fileTransDone: DispatchSemaphore?
     private var frameDone: DispatchSemaphore?
     private var privacyDone: DispatchSemaphore?
+    private var bgCastDone: DispatchSemaphore?
     private var cursorDone: DispatchSemaphore?
     private var audioDone: DispatchSemaphore?
     private var watchDone: DispatchSemaphore?
@@ -187,6 +196,14 @@ final class SessionController {
     // Coalesced pointer-move state (lock-guarded).
     private var pendingMove: (UInt8, Int, Int, Int, Int)?
     private var moveDraining = false
+
+    // MCP screenshots. `grabFramesOn` (lock-guarded) is read when a stream opens;
+    // `grabber` (lock-guarded) is that stream's decoder, read from MCP work threads.
+    // `liveSettings` (on `queue`) is what the running stream was opened with, so
+    // `ensureGrabber` can reopen it the same way.
+    private var grabFramesOn = false
+    private var grabber: FrameGrabber?
+    private var liveSettings: MirrorSettings?
 
     // MARK: - Connect / disconnect
 
@@ -281,6 +298,14 @@ final class SessionController {
         } catch { log("file-transfer enable failed: \(ffiMessage(error))") }
         // The phone's own function buttons (投屏 …) — always armed, same reason.
         startConnectCenterLoop(s)
+        // Whole-device backup: the phone allows it over USB only, so its channel
+        // opens on USB sessions alone. Nothing else depends on it.
+        if device.transport == .usb {
+            do {
+                try s.enable_backup(Store.backupRoot, Store.backupHistory.joined(separator: "\n"))
+                startBackupLoop(s)
+            } catch { log("backup enable failed: \(ffiMessage(error))") }
+        }
         setSession(s)
         connGen += 1
         currentDevice = device
@@ -373,6 +398,24 @@ final class SessionController {
         }
     }
 
+    /// `disconnect()` for the app's way out: the same teardown (its first step
+    /// sends the phone `close`), but waited for, since the process ends right
+    /// after. Gives up after `timeout` — the queue can be stuck in a connect, and
+    /// quitting must not hang on it.
+    func disconnectForQuit(timeout: TimeInterval) {
+        guard snapshotSession() != nil else { return }
+        cancel()
+        let done = DispatchSemaphore(value: 0)
+        queue.async { [self] in
+            teardownLocked()
+            log("disconnected (quitting)")
+            done.signal()
+        }
+        if done.wait(timeout: .now() + timeout) == .timedOut {
+            log("quitting: disconnect still running after \(timeout)s — leaving without it")
+        }
+    }
+
     /// Stop mirroring and verify, then release the session. Runs on `queue`.
     private func teardownLocked() {
         // Tell the phone the clipboard is going offline *before* dropping the session.
@@ -390,6 +433,11 @@ final class SessionController {
             s.stop_notify()
             done.wait()                 // block until the notify thread exits
             notifyDone = nil
+        }
+        if let s = session, let done = backupDone {
+            s.stop_backup()             // also closes the backup channel
+            done.wait()                 // block until the backup thread exits
+            backupDone = nil
         }
         if let s = session, let done = fileTransDone {
             s.stop_file_transfer()
@@ -488,8 +536,13 @@ final class SessionController {
                 let f: HEVCFeeder? = settings.display ? HEVCFeeder() : nil
                 f?.onFormat = { [weak self] w, h in self?.emit { self?.onFormat?(w, h) } }
                 f?.onStats = { [weak self] fps, lat in self?.onStats?(fps, lat) }   // already on main
+                // A second decoder for MCP screenshots, whatever kind of stream this
+                // is (window, audio-only, the agent's own) — only while MCP is on.
+                let g: FrameGrabber? = grabFrames ? FrameGrabber() : nil
                 screen = sc
                 feeder = f
+                lock.lock(); grabber = g; lock.unlock()
+                liveSettings = settings
                 mirrorGen += 1
                 let gen = mirrorGen
                 firstFrameSeen = false
@@ -516,7 +569,9 @@ final class SessionController {
                                 }
                             }
                         }
-                        f?.handle(Data(bytes: v.as_ptr(), count: n))
+                        let au = Data(bytes: v.as_ptr(), count: n)
+                        f?.handle(au)
+                        g?.handle(au)
                     }
                     done.signal()
                     // The stream ended. If we never asked it to stop (the generation
@@ -546,9 +601,10 @@ final class SessionController {
                         let tok = sc.next_privacy_event().toString()
                         if tok.isEmpty { break }     // stopped or stream ended
                         if tok == "screenLocked" {
-                            // Keyguard lock (DEVICE_INFO:is_lock) — its own state, NOT a
-                            // privacy token. Cleared by the first real frame (the unlock
-                            // signal), not by the phone's NOTIFY_PASS:clear.
+                            // Keyguard lock (DEVICE_INFO:is_lock, or Android 17's
+                            // PHONE_TO_PC_IS_LOOK) — its own state, NOT a privacy token.
+                            // Cleared by the first real frame (the unlock signal), not by
+                            // the phone's NOTIFY_PASS:clear.
                             self?.queue.async { self?.lockActive = true }
                             self?.emit { self?.onLock?(true) }
                         } else {
@@ -561,6 +617,23 @@ final class SessionController {
                 }
                 privacyPump.name = "privacy-pump"
                 privacyPump.start()
+
+                // BG_CAST poller: the phone's foreground app (what an app window
+                // would open) and app-window news.
+                let bdone = DispatchSemaphore(value: 0)
+                bgCastDone = bdone
+                let bgPump = Thread { [weak self] in
+                    while true {
+                        let raw = sc.next_bg_cast().toString()
+                        if raw.isEmpty { break }     // stopped or stream ended
+                        guard let msg = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any]
+                        else { continue }
+                        self?.emit { self?.onBgCast?(msg) }
+                    }
+                    bdone.signal()
+                }
+                bgPump.name = "bg-cast-pump"
+                bgPump.start()
 
                 // IME caret poller: the phone reports the focused field's caret
                 // position so the PC can place its candidate window there.
@@ -617,7 +690,7 @@ final class SessionController {
                 scheduleMirrorWatchdog(gen: gen, settings: settings)
                 // Banner labels the per-second `mirror_stats` / `mirror-pipe` lines that
                 // follow, so a captured log self-identifies its transport + encoder params.
-                log("mirroring ✓ transport=\(currentDevice?.transport.rawValue ?? "?") maxSize=\(settings.maxSize) bitrate=\(settings.bitRate) fps=\(settings.frameRate) audio=\(settings.audio)\(settings.display ? "" : " display=off (audio only)")")
+                log("mirroring ✓ transport=\(currentDevice?.transport.rawValue ?? "?") maxSize=\(settings.maxSize) bitrate=\(settings.bitRate) fps=\(settings.frameRate) audio=\(settings.audio)\(settings.display ? "" : " display=off")")
             } catch {
                 emitMirroring(false, nil)
                 log("start mirror failed: \(ffiMessage(error))")
@@ -704,20 +777,72 @@ final class SessionController {
         sc.stop()                       // unblocks the frame, privacy, IME and audio pumps
         done.wait()                     // block until the frame pump exits
         privacyDone?.wait()             // and the privacy pump
+        bgCastDone?.wait()              // and the BG_CAST pump
         cursorDone?.wait()              // and the IME-caret pump
         audioDone?.wait()               // and the audio pump, if it was armed
         audioPlayer?.stop()             // …then tear the playback graph down
         audioPlayer = nil
         frameDone = nil
         privacyDone = nil
+        bgCastDone = nil
         cursorDone = nil
         audioDone = nil
         privacyActive = false
         lockActive = false
         screen = nil
         feeder = nil
+        lock.lock(); grabber = nil; lock.unlock()
+        liveSettings = nil
         emitMirroring(false, nil)
         log("mirroring stopped")
+    }
+
+    // MARK: - MCP (screenshots, input)
+
+    /// Also decode each stream into a `FrameGrabber`, for the MCP server's
+    /// screenshots. Read when a stream opens; `ensureGrabber()` brings along one
+    /// that was already running when this was switched on. Switching it off
+    /// stops the running stream's decoder at once.
+    var grabFrames: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return grabFramesOn }
+        set {
+            lock.lock()
+            grabFramesOn = newValue
+            let dropped = newValue ? nil : grabber
+            if !newValue { grabber = nil }
+            lock.unlock()
+            dropped?.stop()
+        }
+    }
+
+    /// The running stream's decoder, nil when nothing streams or the stream
+    /// opened before `grabFrames` was on. Safe from any thread.
+    func frameGrabber() -> FrameGrabber? {
+        lock.lock(); defer { lock.unlock() }; return grabber
+    }
+
+    /// Reopen a running stream that has no decoder — it began before MCP was
+    /// switched on — with the settings it has, so it gets one. A decoder can't
+    /// just be attached: the phone sends the parameter sets and a keyframe only
+    /// when a stream starts. The window blinks once; it happens at most once per
+    /// stream, on the first screenshot that needs it.
+    func ensureGrabber() {
+        queue.async { [self] in
+            guard screen != nil, frameGrabber() == nil, grabFrames, let settings = liveSettings else { return }
+            log("reopening the stream so MCP screenshots can decode it")
+            stopMirrorLocked()
+            startMirrorLocked(settings: settings)
+        }
+    }
+
+    /// Run one input call on the input queue and wait for it — the MCP tools'
+    /// path, so their events stay in order with the window's. false when there is
+    /// no session or the core didn't take the event (no control channel yet).
+    func inputSync(_ body: (PcSession) -> Bool) -> Bool {
+        inputQueue.sync {
+            guard let s = snapshotSession() else { return false }
+            return body(s)
+        }
     }
 
     // MARK: - Verify loop
@@ -754,6 +879,61 @@ final class SessionController {
         }
         t.name = "notify-loop"
         t.start()
+    }
+
+    /// Pump the phone backup app's events (mirror of the notify loop).
+    private func startBackupLoop(_ s: PcSession) {
+        let done = DispatchSemaphore(value: 0)
+        backupDone = done
+        let t = Thread { [weak self] in
+            while true {
+                let raw = s.next_backup_event().toString()
+                if raw.isEmpty { break }            // stopped or channel ended
+                guard let ev = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any]
+                else { continue }
+                self?.emit { self?.onBackupEvent?(ev) }
+            }
+            done.signal()
+        }
+        t.name = "backup-loop"
+        t.start()
+    }
+
+    /// Open an app window for `package` (see `AppWindowController`). Off the main
+    /// thread and `queue` — the phone answers once it has the app on a display of
+    /// its own. Needs mirroring running. `done` runs on the main queue.
+    func openAppWindow(package: String, winId: String, width: Int, height: Int,
+                       _ done: @escaping (Result<PcAppWindow, Error>) -> Void) {
+        guard let s = snapshotSession() else {
+            done(.failure(NSError(domain: "PcsuiteMirror", code: 1,
+                                  userInfo: [NSLocalizedDescriptionKey: L("Not connected")])))
+            return
+        }
+        Thread.detachNewThread {
+            let r: Result<PcAppWindow, Error>
+            do { r = .success(try s.open_app_window(package, winId, Int64(width), Int64(height))) }
+            catch { r = .failure(NSError(domain: "PcsuiteMirror", code: 2,
+                                         userInfo: [NSLocalizedDescriptionKey: ffiMessage(error)])) }
+            DispatchQueue.main.async { done(r) }
+        }
+    }
+
+    /// Ask the phone to open its 「备份至电脑」 page. Off both the main thread and
+    /// `queue` (the phone gets up to 3 s to report power saving). `done` gets
+    /// "opened", "power_save", or an error, on the main queue.
+    func openPhoneBackup(_ done: @escaping (Result<String, Error>) -> Void) {
+        guard let s = snapshotSession() else {
+            done(.failure(NSError(domain: "PcsuiteMirror", code: 1,
+                                  userInfo: [NSLocalizedDescriptionKey: L("Not connected")])))
+            return
+        }
+        Thread.detachNewThread {
+            let r: Result<String, Error>
+            do { r = .success(try s.open_phone_backup().toString()) }
+            catch { r = .failure(NSError(domain: "PcsuiteMirror", code: 2,
+                                         userInfo: [NSLocalizedDescriptionKey: ffiMessage(error)])) }
+            DispatchQueue.main.async { done(r) }
+        }
     }
 
     // MARK: - Phone connection-center requests (its function buttons)

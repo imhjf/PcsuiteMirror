@@ -222,6 +222,11 @@ enum Notifier {
         post(title: L("Connection failed"), body: message)
     }
 
+    /// The phone closed an app window, and said why.
+    static func postAppWindowClosed(app: String, reason: String) {
+        post(title: String(format: L("“%@” window closed"), app), body: reason)
+    }
+
     /// Post a local notification announcing a received SMS verify code.
     static func postCode(_ code: String) {
         post(title: L("Verification code"), body: String(format: L("%@ copied to clipboard"), code))
@@ -279,6 +284,20 @@ enum Notifier {
     /// upload errors out).
     static func postFileSendFailed(_ error: String) {
         post(title: L("Send failed"), body: error)
+    }
+
+    private static let authExpiredKey = "vivoAuthExpired"
+
+    /// One-shot banner when the vivo account token expires or is rejected. Clicking
+    /// it opens the QR sign-in window directly (see `AppDelegate`).
+    static func postVivoAuthExpired() {
+        post(title: L("vivo account expired"),
+             body: L("Click to sign in again by QR code."),
+             userInfo: [authExpiredKey: true])
+    }
+
+    static func isVivoAuthExpired(_ userInfo: [AnyHashable: Any]) -> Bool {
+        (userInfo[authExpiredKey] as? Bool) == true
     }
 }
 

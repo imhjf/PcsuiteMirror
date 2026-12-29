@@ -6,7 +6,7 @@
 "Connection failed" = "连接失败";
 "Last error" = "上次错误";
 "click to copy details" = "点击复制详情";
-"Clipboard not syncing — reconnect to restore" = "剪贴板未连通 — 断开重连可恢复";
+"Clipboard syncs text only — images unavailable" = "剪贴板仅同步文字，暂不能同步图片";
 
 /* transport labels */
 "via USB" = "USB";
@@ -299,3 +299,102 @@
 "Current version" = "当前版本";
 "Updates" = "更新";
 "Updates are signed and verified before they install. A background check that finds one shows it in the menu instead of interrupting you." = "更新在安装前会校验签名。后台检查发现新版本时，只在菜单里显示入口，不会弹窗打断你。";
+
+/* Agent (MCP server) */
+"agent in control" = "Agent 控制中";
+"Agent" = "Agent";
+"Enable MCP server" = "启用 MCP 服务";
+"Status" = "状态";
+"Running at %@" = "运行中：%@";
+"Starting…" = "正在启动…";
+"Stopped" = "已停止";
+"Agent (MCP) Service" = "Agent（MCP）服务";
+"Lets AI agents on this Mac (Claude Code, Codex, …) see and operate the connected phone through the Model Context Protocol: screenshots, taps and typing, phone files. Only programs on this Mac can connect, and only with the token below. With no mirror window open, an agent that uses the screen starts a background stream — the phone shows it is being cast — which stops 60 seconds after its last screen action." = "让本机的 AI Agent（Claude Code、Codex 等）通过 Model Context Protocol 查看并操作已连接的手机：截图、点击和输入文字、手机文件。只有本机程序能连接，而且必须带上下面的口令。没有打开投屏窗口时，Agent 用到屏幕会在后台开一路投屏流（手机上会显示正在投屏），最后一次屏幕操作 60 秒后自动关闭。";
+"Allow renaming and deleting phone files" = "允许重命名和删除手机文件";
+"Permissions" = "权限";
+"Agents can always browse, download and upload files and create folders. A file deleted on the phone can't be restored from here. Clients read the list of tools when they connect, so reconnect them after changing this (in Claude Code: /mcp)." = "浏览、下载、上传文件和新建文件夹始终可用。手机上删除的文件无法从这里恢复。客户端在连接时读取工具列表，改了这一项后需要重新连接客户端（Claude Code 里用 /mcp）。";
+"Port" = "端口";
+"Port must be between 1024 and 65535." = "端口必须在 1024 到 65535 之间。";
+"Press Return to apply a port change." = "改了端口后按回车生效。";
+"Network" = "网络";
+"Token" = "口令";
+"Copy" = "复制";
+"Reset Token" = "重置口令";
+"Can't read the access token from the keychain." = "无法从钥匙串读取访问口令。";
+"Cannot listen on port %d: %@" = "无法监听端口 %d：%@";
+"Clients send it as “Authorization: Bearer <token>”. Resetting it locks out every client until it is given the new one." = "客户端需在请求头里带上「Authorization: Bearer <口令>」。重置口令后，所有客户端在换上新口令之前都无法访问。";
+"Claude Code" = "Claude Code";
+"Generic JSON (mcpServers)" = "通用 JSON（mcpServers）";
+"Client Configuration" = "客户端配置";
+"Other clients need the same URL and token header; see their documentation for the exact syntax." = "其他客户端用同一个 URL 和口令请求头，具体写法见各自文档。";
+"No client connected." = "没有客户端连接。";
+"Connected Clients" = "已连接的客户端";
+"No calls yet." = "还没有调用记录。";
+"Recent Calls" = "最近调用";
+"Reset the token?" = "重置口令？";
+"Every client set up with the current token loses access until you give it the new one." = "用当前口令配置的客户端都会失去访问权限，直到换上新口令。";
+
+/* App windows */
+"Open “%@” in a New Window" = "在新窗口打开「%@」";
+"At most %d app windows at a time" = "最多同时打开 %d 个应用窗口";
+"Couldn't open the app window: %@" = "无法打开应用窗口：%@";
+"Open an App in a New Window" = "在新窗口打开应用";
+"Recently Used" = "最近使用";
+"“%@” window closed" = "「%@」的独立窗口已关闭";
+"The app quit on the phone" = "应用已在手机上退出";
+"The app opened a privacy page, which can't be shown in a window" = "应用进入了隐私页面，无法在窗口中显示";
+"Picture-in-picture is on on the phone" = "手机正在使用画中画";
+"A floating window is open on the phone" = "手机上开着悬浮窗";
+"The phone is in split screen" = "手机正在分屏";
+"The phone is in a special mode" = "手机处于特殊模式，暂时不能打开窗口";
+"The phone is showing a privacy page" = "手机正在显示隐私安全页面";
+"Please continue on the phone" = "请在手机上继续操作";
+"The phone couldn't start the app in a window" = "手机无法在窗口中启动这个应用";
+"The phone interrupted the window" = "窗口被手机中断";
+"The phone couldn't create the window (code %d)" = "手机无法创建窗口（错误码 %d）";
+
+/* Whole-device backup */
+"Back Up Phone to This Mac…" = "整机备份到这台 Mac…";
+"Back Up Phone (USB only)" = "整机备份（仅限 USB 连接）";
+"Not connected" = "未连接";
+"Turn off Super Power Saving on the phone to back up" = "手机处于超级省电模式，请先关闭再备份";
+"Backup page opened on the phone — continue there" = "已在手机上打开「备份至电脑」，请在手机上继续操作";
+"Couldn't open the phone's backup page: %@" = "无法打开手机的备份页面：%@";
+"Backup: getting ready" = "整机备份：准备中";
+"Backup: in progress…" = "整机备份：正在备份…";
+"Backup: %d%% done…" = "整机备份：已完成 %d%%…";
+"Backup complete" = "整机备份完成";
+"Backup failed" = "整机备份失败";
+"Backup finished" = "整机备份已结束";
+"Backup cancelled" = "整机备份已取消";
+"Backup: preparing data…" = "整机备份：正在整理数据…";
+"Backup: cancelling…" = "整机备份：正在取消…";
+"Restore: getting ready" = "恢复：准备中";
+"Restore: in progress…" = "恢复：正在恢复…";
+"Restore failed" = "恢复失败";
+"Restore complete" = "恢复完成";
+"Restore finished" = "恢复已结束";
+"Restore cancelled" = "恢复已取消";
+"Restore: checking for duplicates…" = "恢复：正在识别重复数据…";
+"Restore: cancelling…" = "恢复：正在取消…";
+
+/* vivo account QR sign-in & expiry */
+"Couldn't extract the QR code automatically. You can retry or switch to web login." = "未能自动提取二维码，你可以重试或改用网页登录。";
+"Couldn't load the QR code." = "无法加载二维码。";
+"Back to QR code" = "返回扫码登录";
+"Use web login" = "改用网页登录";
+"Sign in to vivo account" = "登录 vivo 账号";
+"On your phone, open Settings → vivo account and scan this code." = "在手机上打开「设置 → vivo 账号」，点右上角扫一扫。";
+"Loading QR code…" = "正在加载二维码…";
+"Scanned — confirm on your phone" = "已扫码，请在手机上确认登录";
+"QR code expired" = "二维码已过期";
+"Retry" = "重试";
+"Waiting for scan…" = "等待手机扫码…";
+"Scan with another account" = "切换账号扫码";
+"Session expired — sign in again to keep cloud transfer and account sync working." = "登录授权已过期，请重新扫码登录以继续使用云传输和账号同步。";
+"Sign in again…" = "重新登录…";
+"Shows a QR code to scan with your phone." = "显示登录二维码，用手机扫码即可登录。";
+"vivo account expired" = "vivo 账号登录已过期";
+"Click to sign in again by QR code." = "点击重新扫码登录。";
+"vivo account expired — Sign in again…" = "vivo 账号登录已过期 — 重新登录…";
+"Sign in again to refresh phones." = "请重新登录以刷新设备列表。";

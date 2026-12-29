@@ -11,6 +11,14 @@ enum MirrorLink: Equatable {
     case lost          // the link dropped and we are not (or no longer) reconnecting
 }
 
+/// A phone notification as the relay forwarded it, kept for the MCP tools.
+struct ForwardedNotification {
+    let app: String
+    let title: String
+    let content: String
+    let at: Date
+}
+
 /// Observable app state + intent surface for the UI. All mutations happen on the
 /// main thread (SwiftUI actions, plus controller callbacks which hop to main).
 final class AppModel: ObservableObject {
@@ -61,8 +69,10 @@ final class AppModel: ObservableObject {
     /// Light file-transfer status line ("Sending…" / "Sent…" / "Received…"),
     /// shown in the menu for a few seconds; nil when idle.
     @Published private(set) var fileTransferNote: String?
+    /// Whole-device backup status line (the phone's backup app reports it).
+    @Published private(set) var backupNote: String?
     /// The live session's clipboard link (`.off` when disconnected). `.down` is
-    /// the case worth a menu line: connected, yet nothing syncs.
+    /// the case worth a menu line: connected, yet only text syncs.
     @Published private(set) var clipboardLink: ClipLink = .off
 
     // Persisted preferences (default ON).
@@ -132,6 +142,11 @@ final class AppModel: ObservableObject {
     /// Outlives a dropped link like an open mirror window does, so a recovered
     /// session resumes it; cleared when the user ends the session or the wait.
     @Published private(set) var audioOnly = false
+    /// The stream is open for the MCP tools alone: an agent looked at or operated
+    /// the screen with no window up. Nothing is shown — the frames are decoded
+    /// only for screenshots. Ends after `agentIdleTimeout` without screen tools,
+    /// when the window or an audio-only stream takes over, or with the session.
+    @Published private(set) var agentStream = false
     @Published private(set) var lastDevice: DeviceRef?
     /// The remembered-device roster (device-centric; most-recent first).
     @Published private(set) var knownDevices: [KnownDevice]
@@ -144,6 +159,10 @@ final class AppModel: ObservableObject {
     // reported, so the menu can offer them for a one-click Wi-Fi connect.
     /// Account mode with a signed-in account — the menu shows the section.
     @Published private(set) var cloudAccountActive = false
+    /// Set when any cloud API (connection centre or cloud transfer) rejects the
+    /// stored token. Drives the menu reminder and triggers one banner; cleared
+    /// only when the account changes (re-sign-in, sign-out, or serverless mode).
+    @Published private(set) var cloudAuthExpired = false
     /// Serverless mode — the menu offers the manual ways in (QR / USB / typed IP).
     @Published private(set) var serverlessMode = Store.connectionMode == .serverless
     /// The phones, as of the last refresh. Empty while signed out.
@@ -223,6 +242,25 @@ final class AppModel: ObservableObject {
     /// the pointer is in, making the menu impossible to use during a mirror.
     var mirrorStatsSink: ((Double, Double) -> Void)?
 
+    // Agent (MCP) server — Settings › Agent. It lives as long as the app.
+    let mcp = MCPServer()
+    @Published var mcpEnabled: Bool { didSet { Store.mcpEnabled = mcpEnabled; applyMCPEnabled() } }
+    @Published var mcpAllowFileChanges: Bool { didSet { Store.mcpAllowFileChanges = mcpAllowFileChanges } }
+    @Published var mcpPort: Int { didSet { Store.mcpPort = mcpPort; if mcpEnabled { mcp.restart() } } }
+
+    // What the MCP tools read besides the published state (main thread). Plain
+    // properties, not @Published: anything published rebuilds the menu.
+    private var agentLastUse = Date.distantPast
+    private var agentIdleTimer: Timer?
+    /// How long the agent's background stream outlives its last screen tool.
+    static let agentIdleTimeout: TimeInterval = 60
+    /// Phone notifications forwarded while the relay is on, oldest first.
+    private(set) var recentNotifications: [ForwardedNotification] = []
+    private(set) var lastCodeAt: Date?
+    /// Whether the phone reports a focused text field on the current stream;
+    /// nil until it has said either way.
+    private(set) var phoneInputFocused: Bool?
+
     init() {
         autoReconnect = Store.autoReconnect
         reconnectLimit = Store.reconnectAttempts
@@ -245,7 +283,21 @@ final class AppModel: ObservableObject {
         audioEnabled = Store.mirrorAudio
         lastDevice = Store.lastDevice
         knownDevices = Store.knownDevices
+        mcpEnabled = Store.mcpEnabled
+        mcpAllowFileChanges = Store.mcpAllowFileChanges
+        mcpPort = Store.mcpPort
         wire()
+        // Tools in place before the server can take a request.
+        MCPTools.registerAll(into: mcp, phone: MCPPhone(app: self))
+        #if DEBUG
+        // Dev aid: a fixed MCP token for scripted tests, so they needn't read (or
+        // print) the keychain one. Debug builds only.
+        if let t = ProcessInfo.processInfo.environment["PCSUITE_MCP_TOKEN"], !t.isEmpty {
+            mcp.tokenProvider = { t }
+        }
+        #endif
+        controller.grabFrames = mcpEnabled
+        if mcpEnabled { mcp.start() }
         // 互传「我的设备」→ this Mac works only while something listens on :10191,
         // session or not — arm it for the app's lifetime (after wire(), so its
         // events reach onFileTransfer).
@@ -262,7 +314,23 @@ final class AppModel: ObservableObject {
         NotificationCenter.default.addObserver(
             forName: .vivoAccountDidChange, object: nil, queue: .main
         ) { [weak self] _ in self?.syncCloudPhoneWatch() }
+        NotificationCenter.default.addObserver(
+            forName: .vivoAuthDidExpire, object: nil, queue: .main
+        ) { [weak self] _ in self?.markCloudAuthExpired(reason: "account action") }
+        NotificationCenter.default.addObserver(
+            forName: .vivoReloginRequested, object: nil, queue: .main
+        ) { [weak self] _ in self?.reloginVivoAccount() }
         syncCloudPhoneWatch()
+        // Quitting (the menu, an update relaunch, logout) with a phone connected:
+        // end the session the way Disconnect does. A session the phone never hears
+        // `close` for leaves its vdfs refusing the clipboard relay on later
+        // sessions, until vdfs restarts.
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.cancelReconnect()
+            self?.controller.disconnectForQuit(timeout: 2)
+        }
         if autoReconnect, let dev = lastDevice {
             // Same sequence as a mid-session drop rather than a single shot: at
             // login the phone may not be plugged in yet and Wi-Fi may not be up,
@@ -340,7 +408,8 @@ final class AppModel: ObservableObject {
                 : String(format: L("Waiting for %@ to come back…"), d.displayName)
         case .connected(let d):
             let line = "\(L("Connected")) · \(d.displayName)"
-            return audioOnly ? "\(line) · \(L("audio only"))" : line
+            if audioOnly { return "\(line) · \(L("audio only"))" }
+            return agentStream ? "\(line) · \(L("agent in control"))" : line
         // Just the fact: a menu is as wide as its widest row, and a core error
         // runs to a full sentence. The text itself is one click away (copyFailure)
         // and in the banner that announced it.
@@ -432,6 +501,7 @@ final class AppModel: ObservableObject {
         cloudRefreshTimer = nil
         serverlessMode = Store.connectionMode == .serverless
         cloudAccountActive = active
+        if cloudAuthExpired { cloudAuthExpired = false }
         guard active else {
             if !cloudPhones.isEmpty { cloudPhones = [] }
             syncPresenceHold()   // signed out → drop any hold
@@ -449,6 +519,46 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Record that the stored vivo account token was rejected by the server.
+    /// Surfaces a persistent reminder in the menu and posts one notification banner
+    /// (subsequent polling failures stay quiet until the user signs in again).
+    func markCloudAuthExpired(reason: String) {
+        guard cloudAccountActive else { return }
+        guard !cloudAuthExpired else { return }
+        cloudAuthExpired = true
+        log("vivo account auth expired: \(reason)")
+        Notifier.postVivoAuthExpired()
+    }
+
+    /// Open the native QR sign-in window directly (from the menu reminder or the
+    /// expiry notification banner).
+    func reloginVivoAccount() {
+        VivoLoginWindowController.shared.show { [weak self] r in
+            self?.completeVivoRelogin(r)
+        }
+    }
+
+    private func completeVivoRelogin(_ r: VivoLogin.Result) {
+        VivoAccount.save(openID: r.openID, token: r.token)
+        if Store.openID != r.openID { Store.openID = r.openID }
+        let derived = pcsuite_cloud_clip_pc_id().toString()
+        if !derived.isEmpty && Store.clipPcId != derived { Store.clipPcId = derived }
+        applyAccountToCore()
+        cloudAuthExpired = false
+        NotificationCenter.default.post(name: .vivoAccountDidChange, object: nil)
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                _ = try pcsuite_cloud_register().toString()
+                DispatchQueue.main.async {
+                    Store.vivoRegistered = true
+                    NotificationCenter.default.post(name: .vivoAccountDidChange, object: nil)
+                }
+            } catch {
+                log("re-register after relogin failed: \(ffiMessage(error))")
+            }
+        }
+    }
+
     /// Fetch `/device/list` off the main thread and publish the phones — but only
     /// when something the menu shows (id, name, address) actually changed:
     /// publishing rebuilds the dropdown, which closes any submenu the pointer is
@@ -458,6 +568,7 @@ final class AppModel: ObservableObject {
         cloudRefreshInFlight = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             var phones: [CloudDevice]?
+            var authErr: String?
             do {
                 // At launch this can run before the app delegate has handed the
                 // core its mode + account (the model is built when the scene is);
@@ -466,11 +577,17 @@ final class AppModel: ObservableObject {
                 let raw = try pcsuite_cloud_devices().toString()
                 phones = raw.components(separatedBy: "\n").compactMap(CloudDevice.parse).filter(\.isPhone)
             } catch {
-                log("account phone list: \(ffiMessage(error))")
+                let msg = ffiMessage(error)
+                log("account phone list: \(msg)")
+                if VivoLogin.isAuthError(msg) { authErr = msg }
             }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.cloudRefreshInFlight = false
+                if let authErr {
+                    self.markCloudAuthExpired(reason: authErr)
+                    return
+                }
                 guard self.cloudAccountActive, let phones else { return }
                 let key = { (p: CloudDevice) in [p.id, p.name, p.ip] }
                 let changed = phones.map(key) != self.cloudPhones.map(key)
@@ -978,6 +1095,7 @@ final class AppModel: ObservableObject {
         // built; drop the window so the next open reads the fresh values.
         PreferencesWindowController.shared.discard()
         QRPairingWindowController.shared.close()
+        VivoLoginWindowController.shared.close()
         // Re-read every published value. Each didSet writes the default back
         // to the store, which is fine, and none applies live — nothing is connected.
         autoReconnect = Store.autoReconnect
@@ -1000,6 +1118,13 @@ final class AppModel: ObservableObject {
         audioEnabled = Store.mirrorAudio
         audioMuted = false
         audioOnly = false
+        // The MCP token goes with the rest: clients have to be set up again.
+        MCPToken.remove()
+        mcpEnabled = Store.mcpEnabled
+        mcpAllowFileChanges = Store.mcpAllowFileChanges
+        mcpPort = Store.mcpPort
+        recentNotifications = []
+        lastCodeAt = nil
         lastDevice = nil
         knownDevices = []
         activeDeviceId = nil
@@ -1083,6 +1208,242 @@ final class AppModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
             guard let self, self.noteGen == gen else { return }
             self.fileTransferNote = nil
+        }
+    }
+
+    // MARK: - App windows (独立窗口)
+
+    /// The phone's foreground app, as its last `BG_CAST` named it.
+    struct ForegroundApp: Equatable {
+        let package: String
+        let name: String
+    }
+    @Published private(set) var foregroundApp: ForegroundApp?
+    /// Apps seen in front on the phone this session, latest first — the other
+    /// apps the window button offers (the phone has no app list of its own).
+    @Published private(set) var recentApps: [ForegroundApp] = []
+    @Published private(set) var appWindows: [AppWindowController] = []
+    /// The mirror stream runs only for the app windows: its window was closed
+    /// while they were open, and they take their input through it.
+    @Published private(set) var streamForAppWindows = false
+    /// Why the phone closed a window, by window id, from its `BG_CAST` — told
+    /// once the window is gone.
+    private var appWindowCloseReasons: [String: String] = [:]
+    /// A transient app-window status line for the menu.
+    @Published private(set) var appWindowNote: String?
+    /// The phone reports how many app windows it can drive
+    /// (`phone_support_bg_cast_count`, 2 on the iQOO 15) but doesn't enforce it;
+    /// the official desktop caps itself, and so do we.
+    static let maxAppWindows = 2
+    private var appWindowSeq = 0
+
+    private func handleBgCast(_ msg: [String: Any]) {
+        // The main screen's foreground app. Nothing to open while our own app is
+        // in front (the phone's "mirroring" page), on the home screen, or on a
+        // privacy page (the phone flags the home screen as one too).
+        if let pkg = msg["appPackageName"] as? String, !pkg.isEmpty {
+            guard !Self.notWindowable.contains(pkg), (msg["isEnterPrivacyPage"] as? Bool) != true else {
+                foregroundApp = nil
+                return
+            }
+            let name = (msg["appName"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? pkg
+            let app = ForegroundApp(package: pkg, name: name)
+            if foregroundApp != app { log("[app window] in front on the phone: \(name) (\(pkg))") }
+            foregroundApp = app
+            recentApps.removeAll { $0.package == pkg }
+            recentApps.insert(app, at: 0)
+            if recentApps.count > 8 { recentApps.removeLast(recentApps.count - 8) }
+            return
+        }
+        // Window news: `{"subSessionIds":[winId], winId:{…}}`. The window itself
+        // closes when the phone ends its stream; this is only the reason why.
+        log("[app window] BG_CAST \(msg)")
+        for winId in msg["subSessionIds"] as? [String] ?? [] {
+            if let info = msg[winId] as? [String: Any], let reason = Self.closeReason(info) {
+                appWindowCloseReasons[winId] = reason
+            }
+        }
+    }
+
+    private static let notWindowable: Set<String> = ["com.vivo.pcsuite", "com.bbk.launcher2"]
+
+    /// What the phone's window news says about a window it is closing, if anything.
+    private static func closeReason(_ info: [String: Any]) -> String? {
+        let flag = { (k: String) in (info[k] as? Bool) == true }
+        if let code = info["errCode"] as? Int, code > 0 {
+            // ScreenAppController / SendBgCastInfo error codes.
+            switch code {
+            case 1: return L("Picture-in-picture is on on the phone")
+            case 2: return L("A floating window is open on the phone")
+            case 3: return L("The phone is in split screen")
+            case 4, 5: return L("The phone is in a special mode")
+            case 6: return L("The phone is showing a privacy page")
+            case 7: return L("Please continue on the phone")
+            case 11: return L("The phone couldn't start the app in a window")
+            case 12: return L("The phone interrupted the window")
+            default: return String(format: L("The phone couldn't create the window (code %d)"), code)
+            }
+        }
+        if flag("isEnterPrivacyPage") { return L("The app opened a privacy page, which can't be shown in a window") }
+        if flag("hasAppExit") || flag("hasAppKilled") || flag("hasNoAnyApp") || flag("hasAppUninstalled") {
+            return L("The app quit on the phone")
+        }
+        return nil
+    }
+
+    /// The mirror window went away. The stream ends with it, unless app windows
+    /// are open: they take their input through it, so it carries on unseen
+    /// until the last of them closes.
+    func mirrorWindowClosed() {
+        if mirroring, !appWindows.isEmpty {
+            streamForAppWindows = true
+            log("mirror window closed; stream kept for \(appWindows.count) app window(s)")
+        } else {
+            controller.stopMirror()
+        }
+    }
+
+    private func appWindowClosed(_ w: AppWindowController) {
+        appWindows.removeAll { $0 === w }
+        if let reason = appWindowCloseReasons.removeValue(forKey: w.winId) {
+            Notifier.postAppWindowClosed(app: w.title, reason: reason)
+        }
+        guard appWindows.isEmpty, !mirror.isShowing else { return }
+        NSApp.setActivationPolicy(.accessory)     // back to a menu-bar agent
+        if streamForAppWindows {
+            streamForAppWindows = false
+            controller.stopMirror()
+            log("last app window closed; background stream stopped")
+        }
+    }
+
+    /// Open the phone's `app` in a window of its own. Needs the mirror running.
+    func openInWindow(_ app: ForegroundApp) {
+        guard mirroring else { return }
+        if let open = appWindows.first(where: { $0.package == app.package }) {
+            open.show()      // the phone allows one window per app
+            return
+        }
+        guard appWindows.count < Self.maxAppWindows else {
+            noteAppWindow(String(format: L("At most %d app windows at a time"), Self.maxAppWindows))
+            return
+        }
+        appWindowSeq += 1
+        let winId = "w\(appWindowSeq)"
+        log("[app window] opening \(app.package) as \(winId)")
+        controller.openAppWindow(package: app.package, winId: winId, width: 720, height: 1280) { [weak self] r in
+            guard let self else { return }
+            switch r {
+            case .success(let handle):
+                let wc = AppWindowController(handle: handle, winId: winId, package: app.package,
+                                             title: app.name, height: self.mirror.screenHeight,
+                                             aspect: self.videoSize == .zero ? nil : self.videoSize)
+                wc.onClosed = { [weak self] c in self?.appWindowClosed(c) }
+                wc.onDropFiles = { [weak self] urls in self?.pushFiles(urls) }
+                self.appWindows.append(wc)
+                wc.show()
+            case .failure(let e):
+                self.noteAppWindow(String(format: L("Couldn't open the app window: %@"), e.localizedDescription))
+            }
+        }
+    }
+
+    func closeAppWindows() {
+        for w in appWindows { w.closeWindow() }
+    }
+
+    private var appWindowNoteGen = 0
+    private func noteAppWindow(_ text: String) {
+        appWindowNoteGen += 1
+        let gen = appWindowNoteGen
+        appWindowNote = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            guard let self, self.appWindowNoteGen == gen else { return }
+            self.appWindowNote = nil
+        }
+    }
+
+    // MARK: - Whole-device backup
+
+    /// The phone allows whole-device backup over USB only.
+    var connectedOverUSB: Bool {
+        if case .connected(let d) = state { return d.transport == .usb }
+        return false
+    }
+
+    /// Open the phone's 「备份至电脑」 page; the backup itself is driven from there.
+    func openPhoneBackup() {
+        controller.openPhoneBackup { [weak self] r in
+            guard let self else { return }
+            switch r {
+            case .success("power_save"):
+                self.noteBackup(L("Turn off Super Power Saving on the phone to back up"))
+            case .success:
+                self.noteBackup(L("Backup page opened on the phone — continue there"))
+            case .failure(let e):
+                self.noteBackup(String(format: L("Couldn't open the phone's backup page: %@"), e.localizedDescription))
+            }
+        }
+    }
+
+    private func handleBackupEvent(_ ev: [String: Any]) {
+        let data = ev["data"] as? [String: Any]
+        switch ev["type"] as? String {
+        case "pathChanged":
+            if let path = ev["path"] as? String { Store.backupRoot = path }
+        case "backupStatus":
+            // DEVICE_BACKUP_STATUS in the official desktop.
+            let (text, done): (String, Bool)
+            switch data?["backupStatus"] as? Int {
+            case 1: (text, done) = (L("Backup: getting ready"), false)
+            case 2:
+                // backupProgress is a percentage (0–100) as the phone reports it.
+                if let p = data?["backupProgress"] as? Double, p > 0 {
+                    (text, done) = (String(format: L("Backup: %d%% done…"), Int(p)), false)
+                } else {
+                    (text, done) = (L("Backup: in progress…"), false)
+                }
+            case 3: (text, done) = (L("Backup complete"), true)
+            case 4: (text, done) = (L("Backup failed"), true)
+            case 5: (text, done) = (L("Backup finished"), true)
+            case 6: (text, done) = (L("Backup cancelled"), true)
+            case 7: (text, done) = (L("Backup: preparing data…"), false)
+            case 8: (text, done) = (L("Backup: cancelling…"), false)
+            default: return
+            }
+            noteBackup(text, sticky: !done)
+        case "restoreStatus":
+            // DEVICE_RESTORE_STATUS in the official desktop.
+            let (text, done): (String, Bool)
+            switch data?["restoreStatus"] as? Int {
+            case 1: (text, done) = (L("Restore: getting ready"), false)
+            case 2: (text, done) = (L("Restore: in progress…"), false)
+            case 3: (text, done) = (L("Restore failed"), true)
+            case 4: (text, done) = (L("Restore complete"), true)
+            case 5: (text, done) = (L("Restore finished"), true)
+            case 6: (text, done) = (L("Restore cancelled"), true)
+            case 7: (text, done) = (L("Restore: checking for duplicates…"), false)
+            case 8: (text, done) = (L("Restore: cancelling…"), false)
+            default: return
+            }
+            noteBackup(text, sticky: !done)
+        case "appClosed", "ended":
+            backupNote = nil
+        default:
+            break
+        }
+    }
+
+    /// Show a backup status line; clears itself after a while unless `sticky`.
+    private var backupNoteGen = 0
+    private func noteBackup(_ text: String, sticky: Bool = false) {
+        backupNoteGen += 1
+        let gen = backupNoteGen
+        backupNote = text
+        guard !sticky else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+            guard let self, self.backupNoteGen == gen else { return }
+            self.backupNote = nil
         }
     }
 
@@ -1542,16 +1903,25 @@ final class AppModel: ObservableObject {
             controller.stopMirror()
             log("audio-only stream → mirror window")
         }
+        handOverAgentStream(to: "mirror window")
+        // A stream kept for the app windows is the window's again; showing the
+        // window doesn't restart it.
+        streamForAppWindows = false
         mirror.show()
     }
-    /// Close the picture — or, with no window up, end an audio-only stream: the
-    /// phone's own 「关闭投屏」 lands here too, and to the phone that stream is a cast.
+    /// Close the picture — or, with no window up, end an audio-only or agent
+    /// stream, or the app windows a background stream is kept for: the phone's
+    /// own 「关闭投屏」 lands here too, and to the phone each of them is a cast.
     func closeMirror() {
-        if audioOnly { stopAudioOnly() } else { mirror.close() }
+        if audioOnly { stopAudioOnly() }
+        else if agentStream { stopAgentStream() }
+        else if streamForAppWindows { closeAppWindows() }   // the last one stops the stream
+        else { mirror.close() }
     }
 
-    /// The mirror picture is on screen (as opposed to an audio-only stream).
-    var pictureShowing: Bool { mirroring && !audioOnly }
+    /// The mirror picture is on screen (as opposed to an audio-only or agent
+    /// stream, or one kept running for app windows).
+    var pictureShowing: Bool { mirroring && !audioOnly && !agentStream && !streamForAppWindows }
 
     /// Encoder settings for an audio-only stream. The phone streams its audio
     /// only on an open mirror stream, so one is opened at the cheapest settings
@@ -1572,6 +1942,7 @@ final class AppModel: ObservableObject {
         guard isConnected else { return }
         if !audioEnabled { setAudio(true) }   // persisted, like the menu's own switch
         guard !mirror.isShowing, !audioOnly else { return }
+        handOverAgentStream(to: "audio-only stream")
         audioOnly = true
         controller.startMirror(settings: audioOnlySettings)
         log("audio-only stream: starting (no picture)")
@@ -1640,6 +2011,81 @@ final class AppModel: ObservableObject {
 
     /// Whether the phone is currently showing a secure/privacy screen.
     var privacyActive: Bool { !privacyState.isEmpty && privacyState != "clear" }
+
+    // MARK: - Agent (MCP)
+
+    private func applyMCPEnabled() {
+        controller.grabFrames = mcpEnabled
+        if mcpEnabled { mcp.start() } else { mcp.stop(); stopAgentStream() }
+    }
+
+    /// The agent's background stream: no picture, no audio (the phone keeps its
+    /// own), and no more resolution than a screenshot uses (`ScreenSpace.maxEdge`).
+    private var agentSettings: MirrorSettings {
+        MirrorSettings(maxSize: MirrorResolution.medium.maxSize, bitRate: MirrorBitrate.m8.bps,
+                       frameRate: MirrorFrameRate.fps30.fps, audio: false, display: false)
+    }
+
+    /// An MCP tool needs the phone's screen: a stream for input, and with
+    /// `picture` its frames decoded as well. Whatever stream is open serves —
+    /// the window, audio-only, or the agent's own — and the agent's is opened
+    /// when there is none. Every call counts as use and holds off the idle stop.
+    /// false = not connected.
+    func agentUseScreen(picture: Bool) -> Bool {
+        guard isConnected else { return false }
+        agentLastUse = Date()
+        if agentStream {
+            // A no-op while it streams (or is starting); a retry if the last start failed.
+            if !mirroring { controller.startMirror(settings: agentSettings) }
+            return true
+        }
+        if mirror.isShowing || audioOnly || streamForAppWindows {
+            // A stream opened before MCP was switched on has no decoder yet.
+            if picture, mirroring { controller.ensureGrabber() }
+            return true
+        }
+        agentStream = true
+        controller.startMirror(settings: agentSettings)
+        agentIdleTimer?.invalidate()
+        agentIdleTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            guard let self, Date().timeIntervalSince(self.agentLastUse) >= Self.agentIdleTimeout else { return }
+            log("agent stream: no screen tool for \(Int(Self.agentIdleTimeout))s")
+            self.stopAgentStream()
+        }
+        log("agent stream: starting (no window)")
+        return true
+    }
+
+    func stopAgentStream() {
+        guard agentStream else { return }
+        clearAgentStream()
+        controller.stopMirror()
+        log("agent stream: stopped")
+    }
+
+    /// The window or an audio-only stream is about to open its own stream; the
+    /// agent's gives way. The new one is decoded too, so the agent carries on.
+    private func handOverAgentStream(to what: String) {
+        guard agentStream else { return }
+        clearAgentStream()
+        controller.stopMirror()
+        log("agent stream → \(what)")
+    }
+
+    private func clearAgentStream() {
+        agentStream = false
+        agentIdleTimer?.invalidate()
+        agentIdleTimer = nil
+    }
+
+    /// The running stream's screenshot decoder. Any thread.
+    func agentFrameGrabber() -> FrameGrabber? { controller.frameGrabber() }
+
+    /// Inject input on the live session, in order with the window's. Blocks until
+    /// it is sent; call from an MCP work thread, not main.
+    func agentInput(_ body: (PcSession) -> Bool) -> Bool { controller.inputSync(body) }
+
+    static let recentNotificationLimit = 50
 
     // MARK: - Controller wiring (callbacks arrive on main)
 
@@ -1725,7 +2171,12 @@ final class AppModel: ObservableObject {
                 self.deviceInfo = nil
                 self.activeDeviceId = nil
                 self.fileTransferNote = nil
+                self.backupNote = nil
+                self.recentApps = []
                 self.clipboardLink = .off
+                // The stream went with the session; an agent that wants the screen
+                // again opens a new one. Not resumed on reconnect, unlike the window.
+                self.clearAgentStream()
                 if let p = self.pendingSend {
                     self.abandonPendingSend(String(format: L("Couldn't connect to %@ — files not sent."), p.name))
                 }
@@ -1749,9 +2200,15 @@ final class AppModel: ObservableObject {
             self.displayLayer = layer
             if !on {
                 self.videoSize = .zero; self.privacyState = ""; self.screenLocked = false
+                self.phoneInputFocused = nil
                 self.mirrorStatsSink?(0, 0)
+                self.foregroundApp = nil
+                self.streamForAppWindows = false
+                // App windows take their input through the mirror's channel.
+                self.closeAppWindows()
             }
         }
+        controller.onBgCast = { [weak self] msg in self?.handleBgCast(msg) }
         controller.onStats = { [weak self] fps, lat in
             self?.mirrorStatsSink?(fps, lat)
         }
@@ -1759,6 +2216,7 @@ final class AppModel: ObservableObject {
         controller.onLock = { [weak self] locked in self?.screenLocked = locked }
         controller.onInputState = { [weak self] active, hasCaret, x, y in
             guard let self else { return }
+            self.phoneInputFocused = active
             self.imeActiveSink?(active)        // gate the keyboard on input mode
             if !active {
                 self.imeCursorSink?(nil)       // field gone → fall back to pointer
@@ -1771,12 +2229,14 @@ final class AppModel: ObservableObject {
         }
         controller.onVerifyCode = { [weak self] code in
             self?.lastCode = code
+            self?.lastCodeAt = Date()
             Pasteboard.copy(code)
             Notifier.postCode(code)
         }
         // The phone stops sending once the relay is switched off; this guard also
         // catches one already in flight, and applies the per-app filters locally
         // (settings take effect on the very next banner without restarting notify).
+        controller.onBackupEvent = { [weak self] ev in self?.handleBackupEvent(ev) }
         controller.onNotification = { [weak self] notification in
             guard let self, self.notifyEnabled else { return }
             let key = PhoneNotificationFilter.appKey(
@@ -1805,6 +2265,12 @@ final class AppModel: ObservableObject {
             }
             Notifier.postPhoneNotification(
                 app: notification.appName, title: notification.title, body: notification.body)
+            self.recentNotifications.append(ForwardedNotification(
+                app: notification.appName, title: notification.title,
+                content: notification.body, at: Date()))
+            if self.recentNotifications.count > Self.recentNotificationLimit {
+                self.recentNotifications.removeFirst(self.recentNotifications.count - Self.recentNotificationLimit)
+            }
         }
         // The phone's own function buttons on this Mac's card in its connection center.
         // 「投屏」 arrives as openVivoScreen: open the mirror window (which starts the
@@ -1818,6 +2284,8 @@ final class AppModel: ObservableObject {
                 self.controller.replyConnectCenter(name, msgId, 0, "")
             case "closeVivoScreen":
                 log("手机关闭投屏")
+                // All of it: the app windows would otherwise keep the stream.
+                self.closeAppWindows()
                 self.closeMirror()
                 self.controller.replyConnectCenter(name, msgId, 0, "")
             default:
@@ -1864,6 +2332,8 @@ final class AppModel: ObservableObject {
                 Notifier.postFileReceiveFailed(error)
             case "cancelled":
                 self.noteFileTransfer(L("Transfer cancelled by phone"))
+            case "auth_expired":
+                self.markCloudAuthExpired(reason: error.isEmpty ? "cloud transfer token expired" : error)
             default:
                 break
             }

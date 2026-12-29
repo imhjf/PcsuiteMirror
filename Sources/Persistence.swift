@@ -484,6 +484,48 @@ enum Store {
         set { d.set(newValue, forKey: "vivoRegistered") }
     }
 
+    // MARK: - Agent (MCP server)
+
+    /// Run the local MCP server, so AI agents on this Mac can see and operate the
+    /// phone. Off by default: it is remote control of the phone, opted into.
+    static var mcpEnabled: Bool {
+        get { flag("mcpEnabled", default: false) }
+        set { d.set(newValue, forKey: "mcpEnabled") }
+    }
+    /// The server's loopback port. 8775 by default — next to UniReader (8773)
+    /// and Perch (8774), so several of these can be configured side by side.
+    static var mcpPort: Int {
+        get {
+            let v = d.integer(forKey: "mcpPort")
+            return (1024...65535).contains(v) ? v : MCPServer.defaultPort
+        }
+        set { d.set(newValue, forKey: "mcpPort") }
+    }
+    /// Let agents rename and delete phone files. Off by default — a delete on the
+    /// phone can't be undone from here. Read from MCP work threads on every call.
+    static var mcpAllowFileChanges: Bool {
+        get { flag("mcpAllowFileChanges", default: false) }
+        set { d.set(newValue, forKey: "mcpAllowFileChanges") }
+    }
+
+    // MARK: - Whole-device backup
+
+    /// Where the phone's backup app writes whole-device backups. The phone can
+    /// move it (its 「备份至电脑」 page offers that); the core reports the move.
+    static var backupRoot: String {
+        get { d.string(forKey: "backupRoot") ?? defaultBackupRoot }
+        set {
+            d.set(newValue, forKey: "backupRoot")
+            if !backupHistory.contains(newValue) { backupHistory.append(newValue) }
+        }
+    }
+    static let defaultBackupRoot = NSHomeDirectory() + "/Documents/PcsuiteMirror/整机备份"
+    /// Every backup directory used so far — the phone lists records from them.
+    static var backupHistory: [String] {
+        get { d.stringArray(forKey: "backupHistory") ?? [backupRoot] }
+        set { d.set(newValue, forKey: "backupHistory") }
+    }
+
     // MARK: - Reset
 
     /// Forget every persisted setting, as if the app had just been installed.

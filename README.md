@@ -1,49 +1,65 @@
 # PcsuiteMirror
 
-A SwiftUI macOS menu-bar app that mirrors and controls an Android phone over USB
-or Wi-Fi. It wraps the pure-Rust `pcsuite` core (via the `pcsuite-ffi` swift-bridge
-binding) and adds the native frontend: VideoToolbox HEVC decode, an
-`AVSampleBufferDisplayLayer` mirror window with trackpad/keyboard input, two-way
-clipboard, SMS verify-code relay, phone notification relay, and a device panel
-(storage capacity, model).
+English | [简体中文](README_zh.md)
 
-## Build
+A native macOS menu-bar app for mirroring and controlling your vivo / iQOO phone
+over USB, Wi-Fi, or Tailscale.
 
-```bash
-# 1. Build the Rust static lib + Swift glue:
-(cd ../pcsuite-rs && ./crates/pcsuite-ffi/build-macos.sh)
-# 2. Generate the Xcode project and build:
-xcodegen generate
-xcodebuild -scheme PcsuiteMirror -configuration Debug build CODE_SIGNING_ALLOWED=NO
-```
+<p align="center">
+  <img src="docs/images/menu.png" alt="Menu bar dropdown" height="380" />
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="docs/images/mirror.png" alt="Phone mirror window" height="380" />
+</p>
 
-The `.xcodeproj` is generated from `project.yml` by [xcodegen] and is not checked
-in. The app links `../pcsuite-rs/target/release/libpcsuite_ffi.a` and compiles the
-generated Swift glue under `../pcsuite-rs/crates/pcsuite-ffi/generated/`.
+## Features
 
-[xcodegen]: https://github.com/yonaskolb/XcodeGen
+- **Screen mirroring & audio** — hardware-decoded mirroring (up to 60 fps) with
+  trackpad, mouse, and keyboard input, audio-only playback (listen to phone audio
+  on your Mac without opening the mirror window), and live audio routing/mute
+  controls.
+- **App windows** — open individual phone apps in separate macOS windows right
+  from the mirror toolbar.
+- **Files & backups** — browse, download, upload, rename, and delete phone files;
+  drag files onto the menu-bar icon to send them; receive files sent from your
+  phone (EasyShare, quick transfer, or cloud transfer); back up your phone over
+  USB.
+- **Clipboard, SMS codes & notifications** — two-way clipboard sync (text and
+  images, direction configurable), automatic SMS verification-code copy, and
+  native macOS notification forwarding.
+- **Serverless or vivo account mode** — stays completely local by default (USB,
+  local QR pairing, Wi-Fi IP, or Tailscale), or optionally sign in to your vivo
+  account by QR code to list your phones automatically and receive cloud
+  transfers.
+- **AI Agent integration (MCP)** — optional local MCP server in **Settings ›
+  Agent** so tools like Claude Code or Codex can view and operate your connected
+  phone.
 
-## Configuration
+## Install
 
-**USB needs no configuration** — plug in, authorize USB debugging, connect. The
-adb channel is its own trust; no account/seed is involved.
+Requirements: **macOS 13 (Ventura) or later** on **Apple Silicon (arm64)**.
 
-**Wi-Fi (LAN)** presents your vivo-account `openID` to the phone, so set it once in
-the menu-bar item **“Wi-Fi identity…”**:
+1. Download the latest `.dmg` (or `.zip`) from
+   [GitHub Releases](https://github.com/PcsuiteMirror/PcsuiteMirror/releases).
+   Builds are Developer-ID signed and notarized by Apple.
+2. Open the `.dmg` and drag **PcsuiteMirror.app** into **Applications**.
+3. Launch it from Applications — it lives in the **menu bar** (no Dock icon).
 
-- **Account openID** — per vivo-account; the same value works for every phone
-  signed into that account (the phone only validates this). Device name / MAC are
-  cosmetic and optional.
-- **Connect without a seed (connectType=1)** — on by default; needs only the
-  openID, so adding a new phone is just typing its IP. Turn it off to use
-  **connectType=2** with a per-phone seed (from the phone’s `historyPhone`
-  `ext.seeds`).
+Updates are built in via Sparkle (**Check for Updates…** in the menu).
 
-These are stored in the app and pushed into the core at connect time (via
-`pcsuite_set_identity` / `pcsuite_set_seed`). As a headless fallback the core also
-reads `~/.config/pcsuite/config.json` (see
-[`../pcsuite-rs/pcsuite.example.json`](../pcsuite-rs/pcsuite.example.json)). With
-neither set, the core uses placeholder values that will not pair.
+## Quick start
+
+- **USB** — plug in your phone, allow USB debugging, and click **New Connect ›
+  Connect over USB**. No account or extra setup required.
+- **Wi-Fi (no account)** — click **New Connect › Pair new device (QR)…** and scan
+  the code from vivo PCSuite on your phone, or enter the phone's IP directly.
+- **vivo account mode** — open **Settings › Account**, switch to **vivo
+  account**, and sign in by QR code. Your phones appear directly in the menu for
+  one-click Wi-Fi connection.
+
+## Development
+
+See [`DEV.md`](DEV.md) for architecture notes, building from source, advanced
+Wi-Fi identity configuration, and MCP server details.
 
 ## License
 

@@ -10,7 +10,7 @@ branch so far: `feat/phone-notification-filters`.
   `https://raw.githubusercontent.com/imhjf/PcsuiteMirror/main/appcast.xml`，
   `scripts/release.sh` 里的 `GH_REPO="imhjf/PcsuiteMirror"` 必须与之保持一致。
 - **版本号两层含义**：Sparkle 判断是否“有新版”比的是**构建号**
-  （`<sparkle:version>` = `CURRENT_PROJECT_VERSION`，纯整数，当前上游为 17），
+  （`<sparkle:version>` = `CURRENT_PROJECT_VERSION`，纯整数，同步上游 0.2.0 后为 18），
   必须严格大于已安装版本的 build；`MARKETING_VERSION` 只是显示用
   `<sparkle:shortVersionString>`，与上游版本号对不齐完全不影响。
 - **`MARKETING_VERSION` 支持三段 `X.Y.Z` 或四段 `X.Y.Z.W`**（`release.sh` 已放宽）。
