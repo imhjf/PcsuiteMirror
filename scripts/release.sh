@@ -126,6 +126,16 @@ resolve_sign_identity() {
         [[ -f "$SIGN_CERT_P12" ]] || { echo "ERROR: SIGN_CERT_P12 not found: $SIGN_CERT_P12" >&2; return 1; }
         security import "$SIGN_CERT_P12" -P "${SIGN_CERT_P12_PASSWORD:-}" -T /usr/bin/codesign >/dev/null \
             || { echo "ERROR: failed to import $SIGN_CERT_P12 (wrong password?)" >&2; return 1; }
+        # Self-signed certs are ignored by find-identity -p codesigning until trusted for code signing.
+        local cert_pem_tmp ident_hint
+        ident_hint="${CODESIGN_IDENTITY:-PcsuiteMirror Local Sign}"
+        if [[ "$ident_hint" != *.[0-9A-Fa-f]* ]] && [[ ! "$ident_hint" =~ ^[0-9A-Fa-f]{40}$ ]]; then
+            cert_pem_tmp="$(mktemp)"
+            if security find-certificate -c "$ident_hint" -p > "$cert_pem_tmp" 2>/dev/null && [[ -s "$cert_pem_tmp" ]]; then
+                security add-trusted-cert -r trustRoot -p codeSign "$cert_pem_tmp" >/dev/null 2>&1 || true
+            fi
+            rm -f "$cert_pem_tmp"
+        fi
     fi
     local ident="${CODESIGN_IDENTITY:-PcsuiteMirror Local Sign}" hash line
     line="$(security find-identity -v -p codesigning 2>/dev/null | grep -F "\"${ident}\"" | head -1 || true)"
