@@ -49,7 +49,6 @@ final class AutoLockController: ObservableObject {
     @Published private(set) var deadline: Date?
 
     static let allowedDelays = [0, 15, 30, 60]
-    private static let userActiveWindow: TimeInterval = 60
 
     private enum Key {
         static let enabled = "autoLockEnabled"
@@ -67,6 +66,7 @@ final class AutoLockController: ObservableObject {
     private var isConnected = false
     private var manualArmOnDisconnect = false
     private var bypassActivityCheckForArm = false
+    private var armedAt: Date?
     private var pendingWorkItem: DispatchWorkItem?
     private var generation = 0
     private var cancellables = Set<AnyCancellable>()
@@ -141,6 +141,7 @@ final class AutoLockController: ObservableObject {
         generation &+= 1
         pendingWorkItem?.cancel()
         pendingWorkItem = nil
+        armedAt = nil
         if deadline != nil { deadline = nil }
     }
 
@@ -191,6 +192,7 @@ final class AutoLockController: ObservableObject {
         }
         cancelPending()
         bypassActivityCheckForArm = (event == .macManual)
+        armedAt = Date()
         let gen = generation
         let delay = TimeInterval(delaySeconds)
         deadline = Date().addingTimeInterval(delay)
@@ -220,9 +222,13 @@ final class AutoLockController: ObservableObject {
         }
         // For a manual disconnect the user just clicked the action themselves;
         // skipping because they touched the keyboard would make 0/15/30s useless.
+        // The activity window is the disconnect delay itself: only input after
+        // arming counts, so pre-disconnect typing never suppresses the lock and
+        // a late-firing timer never widens the window.
         let idleFor = MacUserActivity.secondsSinceDeliberateInput()
-        if !bypassActivityCheckForArm, idleFor < Self.userActiveWindow {
-            log("auto-lock skipped: user active on Mac (\(Int(idleFor))s ago)")
+        let armedFor = armedAt.map { Date().timeIntervalSince($0) } ?? TimeInterval(delaySeconds)
+        if !bypassActivityCheckForArm, idleFor < armedFor {
+            log("auto-lock skipped: user active on Mac since disconnect (\(Int(idleFor))s ago)")
             return
         }
         MacScreenLocker.lock()
@@ -306,8 +312,6 @@ struct AutoLockSettingsSection: View {
             .disabled(!autoLock.enabled)
         } header: {
             Text(L("Security"))
-        } footer: {
-            Text(L("Locks after a session stays disconnected for the delay. Link loss or session end skips locking if you used the keyboard or mouse in the last 60s; manual disconnect does not."))
         }
     }
 }

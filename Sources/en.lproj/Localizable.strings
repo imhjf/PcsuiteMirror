@@ -409,7 +409,6 @@
 "%d seconds" = "%d seconds";
 "Security" = "Security";
 "Cancel pending screen lock" = "Cancel pending screen lock";
-"Locks after a session stays disconnected for the delay. Link loss or session end skips locking if you used the keyboard or mouse in the last 60s; manual disconnect does not." = "Locks after a session stays disconnected for the delay. Link loss or session end skips locking if you used the keyboard or mouse in the last 60s; manual disconnect does not.";
 
 /* Call relay diagnostics */
 "Call relay probe (experimental)" = "Call relay probe (experimental)";
