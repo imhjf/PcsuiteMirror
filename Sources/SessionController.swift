@@ -79,6 +79,8 @@ final class SessionController {
     /// A phone notification was forwarded. Delivered on the main queue while
     /// connected (if the notify feature is armed).
     var onNotification: ((PhoneNotification) -> Void)?
+    /// Sanitized line from the experimental call-relay probe (delivered on main queue).
+    var onCallProbeLine: ((String) -> Void)?
     /// An event from the phone's backup app, as the core's JSON object (see
     /// `pcsuite_core::backup::start`). Delivered on the main queue; USB sessions only.
     var onBackupEvent: (([String: Any]) -> Void)?
@@ -144,6 +146,7 @@ final class SessionController {
 
     private var verifyDone: DispatchSemaphore?
     private var notifyDone: DispatchSemaphore?
+    private var callProbeDone: DispatchSemaphore?
     private var backupDone: DispatchSemaphore?
     private var centerDone: DispatchSemaphore?
     private var fileTransDone: DispatchSemaphore?
@@ -437,6 +440,11 @@ final class SessionController {
             done.wait()                 // block until the notify thread exits
             notifyDone = nil
         }
+        if let s = session, let done = callProbeDone {
+            s.stop_call_probe()
+            done.wait()                 // block until the call-probe thread exits
+            callProbeDone = nil
+        }
         if let s = session, let done = backupDone {
             s.stop_backup()             // also closes the backup channel
             done.wait()                 // block until the backup thread exits
@@ -512,6 +520,51 @@ final class SessionController {
                 done.wait()
                 notifyDone = nil
             }
+        }
+    }
+
+    /// Experimental, default-off call-relay (telephone_handoff) probe on the
+    /// shared control WS. Never persisted; only started by explicit user action.
+    func setCallProbe(enabled: Bool) {
+        queue.async { [self] in
+            guard let s = session else { return }
+            if enabled {
+                guard callProbeDone == nil else { return }
+                s.enable_call_probe()
+                startCallProbeLoop(s)
+            } else if let done = callProbeDone {
+                s.stop_call_probe()
+                done.wait()
+                callProbeDone = nil
+            }
+        }
+    }
+
+    private func startCallProbeLoop(_ s: PcSession) {
+        let done = DispatchSemaphore(value: 0)
+        callProbeDone = done
+        let t = Thread { [weak self] in
+            while true {
+                let line = s.next_call_probe().toString()
+                if line.isEmpty { break }   // stopped or control WS ended
+                self?.emit { self?.onCallProbeLine?(line) }
+            }
+            done.signal()
+        }
+        t.name = "call-probe-loop"
+        t.start()
+    }
+
+    /// Probe `wss://<data_ip>:<port>/telephone_handoff/control` off the main thread
+    /// (and off `queue`, since it can take up to ~15s). Completion on main queue.
+    func probeCallWss(port: Int = 10381, done: @escaping (String) -> Void) {
+        guard let s = snapshotSession() else {
+            DispatchQueue.main.async { done("probe: not connected") }
+            return
+        }
+        Thread.detachNewThread {
+            let out = s.probe_call_wss(Int64(port)).toString()
+            DispatchQueue.main.async { done(out) }
         }
     }
 

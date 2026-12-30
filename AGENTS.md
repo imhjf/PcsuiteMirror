@@ -68,7 +68,7 @@ branch so far: `feat/phone-notification-filters`.
 - **Rust 依赖来源与 pin**：本仓库 `project.yml` 通过 `$(PROJECT_DIR)/../pcsuite-rs` 链接本地 Rust
   静态库与生成桥接。剪贴板修复在 fork `https://github.com/imhjf/pcsuite-rs` 分支
   `main` 上，当前已验证 commit 完整 SHA 为
-  `2b25cd0162834760310eb42a610d68170cc5d496`。`.github/workflows/release.yml` 和
+  `8567638810f34ab60d5153230d4d083ca83b2c69`。`.github/workflows/release.yml` 和
   `build-debug.yml` 均 clone `imhjf/pcsuite-rs` 并在 `build-macos.sh` 前 `checkout` 该 SHA。
   本地编译 `../pcsuite-rs` 时也请切到该分支/commit，并确保 `cargo`/`rustc` 在 `PATH`
   （如 `/opt/homebrew/bin`）。修改 Rust 后需在 Rust 仓库跑 `cargo build -p pcsuite-ffi`

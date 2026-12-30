@@ -126,6 +126,18 @@
 "Done" = "Done";
 "Apps will appear here after their first notification." = "Other apps will appear here after their first notification.";
 
+"Received a 12306 trip card reminder" = "Received a 12306 trip card reminder";
+"Received a service card reminder" = "Received a service card reminder";
+
+"Received a train trip card reminder" = "Received a train trip card reminder";
+"Received a flight card reminder" = "Received a flight card reminder";
+"Received an express delivery card reminder" = "Received an express delivery card reminder";
+"Received a weather card reminder" = "Received a weather card reminder";
+"Received a schedule card reminder" = "Received a schedule card reminder";
+"Received a hotel card reminder" = "Received a hotel card reminder";
+"Received a movie or show ticket card reminder" = "Received a movie or show ticket card reminder";
+"Received a ride-hailing card reminder" = "Received a ride-hailing card reminder";
+
 /* verify-code notification */
 "Verification code" = "Verification code";
 "%@ copied to clipboard" = "%@ copied to clipboard";
@@ -398,3 +410,9 @@
 "Security" = "Security";
 "Cancel pending screen lock" = "Cancel pending screen lock";
 "Locks after a session stays disconnected for the delay. Link loss or session end skips locking if you used the keyboard or mouse in the last 60s; manual disconnect does not." = "Locks after a session stays disconnected for the delay. Link loss or session end skips locking if you used the keyboard or mouse in the last 60s; manual disconnect does not.";
+
+/* Call relay diagnostics */
+"Call relay probe (experimental)" = "Call relay probe (experimental)";
+"Probe call control WSS (:10381)" = "Probe call control WSS (:10381)";
+"Call Relay Diagnostics" = "Call Relay Diagnostics";
+"Off by default and never saved across launches or reconnects. On the shared control WS it sends PC_CONFIG (phoneCall:true) and listens; it records only field names, switch booleans and numeric states — never numbers, locations or text bodies. The WSS test uses the official subprotocol-only handshake and sends only heartbeat pings (never answer/hangup)." = "Off by default and never saved across launches or reconnects. On the shared control WS it sends PC_CONFIG (phoneCall:true) and listens; it records only field names, switch booleans and numeric states — never numbers, locations or text bodies. The WSS test uses the official subprotocol-only handshake and sends only heartbeat pings (never answer/hangup).";

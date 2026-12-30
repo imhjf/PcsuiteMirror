@@ -179,6 +179,78 @@ enum PhoneNotificationFilter {
         }
         return next
     }
+
+    /// Clean up vivo custom-card (RemoteViews / 小V建议 / 12306) notifications whose
+    /// standard extras carry template placeholders (`title`, `12306Content`)
+    /// instead of the card's rendered text. Real titles/bodies pass through
+    /// untouched; only exact placeholder shapes are replaced.
+    static func displayContent(appName: String, packageName: String = "",
+                               title: String, body: String) -> (title: String, body: String) {
+        let cleanApp = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanPkg = packageName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let titleIsPlaceholder = cleanTitle.isEmpty || cleanTitle.lowercased() == "title"
+        let shownTitle = titleIsPlaceholder
+            ? (cleanApp.isEmpty ? cleanPkg : cleanApp)
+            : cleanTitle
+
+        var shownBody = body
+        if let kind = cardPlaceholderKind(cleanBody) {
+            let key = cardPlaceholderBodyKeys[kind.lowercased()]
+            shownBody = NSLocalizedString(key ?? "Received a service card reminder", comment: "")
+        }
+        return (shownTitle, shownBody)
+    }
+
+    /// Known vivo 小V建议 / OriginOS card template prefixes (the `xxx` in
+    /// `xxxContent`, matched case-insensitively) mapped to localized banner copy.
+    /// Cards only carry the template token, never the rendered fields; extend this
+    /// table as new `xxxContent` tokens show up in logs.
+    private static let cardPlaceholderBodyKeys: [String: String] = [
+        // 12306 / 火车 / 高铁
+        "12306": "Received a 12306 trip card reminder",
+        "train": "Received a train trip card reminder",
+        "railway": "Received a train trip card reminder",
+        // 航班 / 飞机
+        "flight": "Received a flight card reminder",
+        "airline": "Received a flight card reminder",
+        "airticket": "Received a flight card reminder",
+        // 快递 / 物流
+        "express": "Received an express delivery card reminder",
+        "kuaidi": "Received an express delivery card reminder",
+        "delivery": "Received an express delivery card reminder",
+        "logistics": "Received an express delivery card reminder",
+        // 天气
+        "weather": "Received a weather card reminder",
+        // 日程 / 日历 / 待办
+        "calendar": "Received a schedule card reminder",
+        "schedule": "Received a schedule card reminder",
+        "agenda": "Received a schedule card reminder",
+        // 酒店 / 出行住宿
+        "hotel": "Received a hotel card reminder",
+        // 电影 / 演出票务
+        "movie": "Received a movie or show ticket card reminder",
+        "film": "Received a movie or show ticket card reminder",
+        "ticket": "Received a movie or show ticket card reminder",
+        // 打车 / 用车
+        "taxi": "Received a ride-hailing card reminder",
+        "ride": "Received a ride-hailing card reminder",
+        "car": "Received a ride-hailing card reminder",
+    ]
+
+    /// If `s` is a bare `xxxContent` template token (ASCII alphanumerics/underscore
+    /// before `Content`, no spaces or punctuation), return the `xxx` prefix.
+    private static func cardPlaceholderKind(_ s: String) -> String? {
+        let suffix = "Content"
+        guard s.count > suffix.count, s.hasSuffix(suffix) else { return nil }
+        let prefix = String(s.dropLast(suffix.count))
+        guard prefix.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) else {
+            return nil
+        }
+        return prefix
+    }
 }
 
 /// The phone occasionally pushes the same posted notification twice over the

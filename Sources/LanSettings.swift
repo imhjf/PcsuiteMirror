@@ -187,6 +187,36 @@ struct GeneralTab: View {
                 Text(L("Sync"))
             }
 
+            Section {
+                Toggle(L("Call relay probe (experimental)"), isOn: $model.callProbeEnabled)
+                    .disabled(!model.isConnected)
+                if model.callProbeEnabled || !model.callProbeLog.isEmpty {
+                    if !model.callProbeLog.isEmpty {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 2) {
+                                ForEach(Array(model.callProbeLog.enumerated()), id: \.offset) { _, line in
+                                    Text(line)
+                                        .font(.system(size: 10, design: .monospaced))
+                                        .textSelection(.enabled)
+                                }
+                            }
+                        }
+                        .frame(height: 110)
+                    }
+                    HStack {
+                        Button(L("Probe call control WSS (:10381)")) { model.runCallWssProbe() }
+                            .disabled(!model.isConnected || model.callProbeWssBusy)
+                        if model.callProbeWssBusy {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                }
+            } header: {
+                Text(L("Call Relay Diagnostics"))
+            } footer: {
+                Text(L("Off by default and never saved across launches or reconnects. On the shared control WS it sends PC_CONFIG (phoneCall:true) and listens; it records only field names, switch booleans and numeric states — never numbers, locations or text bodies. The WSS test uses the official subprotocol-only handshake and sends only heartbeat pings (never answer/hangup)."))
+            }
+
             AutoLockSettingsSection(autoLock: model.autoLock)
 
             Section {

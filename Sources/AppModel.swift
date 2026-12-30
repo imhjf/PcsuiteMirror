@@ -99,6 +99,14 @@ final class AppModel: ObservableObject {
     @Published var clipboardDirection: ClipboardDirection { didSet { Store.clipboardDirection = clipboardDirection; applyClipboardLive() } }
     @Published var verifyEnabled: Bool { didSet { Store.verifyEnabled = verifyEnabled; if isConnected { controller.setVerify(enabled: verifyEnabled) } } }
     @Published var notifyEnabled: Bool { didSet { Store.notifyEnabled = notifyEnabled; if isConnected { controller.setNotify(enabled: notifyEnabled) } } }
+    /// Experimental call-relay probe. Deliberately session-only (NOT persisted)
+    /// and default-off on every launch and every disconnect.
+    @Published var callProbeEnabled: Bool = false {
+        didSet { controller.setCallProbe(enabled: callProbeEnabled) }
+    }
+    /// Already-sanitized diagnostic lines (never contain caller numbers/locations).
+    @Published var callProbeLog: [String] = []
+    @Published var callProbeWssBusy: Bool = false
     // Which of this Mac's own banners to show (see `Notifier`). Read at the moment
     // an event lands, so a change applies to the next one straight away.
     @Published var notifyOnConnect: Bool { didSet { Store.notifyOnConnect = notifyOnConnect } }
@@ -1071,6 +1079,32 @@ final class AppModel: ObservableObject {
         controller.cancel()
     }
     func disconnect() { autoLock.macManualDisconnect(wasConnected: isConnected); cancelReconnect(); closeMirror(); controller.disconnect() }
+
+
+    /// Run the one-shot 10381 `/telephone_handoff/control` WSS probe (sends only
+    /// official heartbeat pings, never call actions). Completion on main queue.
+    func runCallWssProbe(port: Int = 10381) {
+        guard isConnected, !callProbeWssBusy else { return }
+        callProbeWssBusy = true
+        appendCallProbeLine("── wss probe :\(port)/telephone_handoff/control ──")
+        controller.probeCallWss(port: port) { [weak self] out in
+            guard let self else { return }
+            self.callProbeWssBusy = false
+            let lines = out.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+            if lines.isEmpty {
+                self.appendCallProbeLine("wss probe: (no output)")
+            } else {
+                for line in lines { self.appendCallProbeLine(line) }
+            }
+        }
+    }
+
+    private func appendCallProbeLine(_ line: String) {
+        callProbeLog.append(line)
+        if callProbeLog.count > 120 {
+            callProbeLog.removeFirst(callProbeLog.count - 120)
+        }
+    }
 
     /// Start over as if freshly installed: drop the session, sign out of the vivo
     /// account, forget every phone and the LAN identity, and put every option
@@ -2170,6 +2204,7 @@ final class AppModel: ObservableObject {
                     self.controller.startMirror(settings: self.audioOnlySettings)
                 }
             case .disconnected:
+                self.callProbeEnabled = false
                 self.deviceInfo = nil
                 self.activeDeviceId = nil
                 self.fileTransferNote = nil
@@ -2183,6 +2218,7 @@ final class AppModel: ObservableObject {
                     self.abandonPendingSend(String(format: L("Couldn't connect to %@ — files not sent."), p.name))
                 }
             case .failed(let message):
+                self.callProbeEnabled = false
                 if let p = self.pendingSend {
                     self.abandonPendingSend(String(format: L("Couldn't connect to %@ — files not sent."), p.name))
                 }
@@ -2230,8 +2266,11 @@ final class AppModel: ObservableObject {
         controller.onFormat = { [weak self] w, h in
             self?.videoSize = CGSize(width: w, height: h)
         }
-        controller.onVerifyCode = { [weak self] code in
-            self?.lastCode = code
+        controller.onCallProbeLine = { [weak self] line in
+            guard let self else { return }
+            self.appendCallProbeLine(line)
+        }
+        controller.onVerifyCode = { [weak self] code in            self?.lastCode = code
             self?.lastCodeAt = Date()
             Pasteboard.copy(code)
             Notifier.postCode(code)
@@ -2267,11 +2306,14 @@ final class AppModel: ObservableObject {
                 log("notification suppressed (duplicate): app=\(notification.appName) title=\(notification.title)")
                 return
             }
+            let display = PhoneNotificationFilter.displayContent(
+                appName: notification.appName, packageName: notification.packageName,
+                title: notification.title, body: notification.body)
             Notifier.postPhoneNotification(
-                app: notification.appName, title: notification.title, body: notification.body)
+                app: notification.appName, title: display.title, body: display.body)
             self.recentNotifications.append(ForwardedNotification(
-                app: notification.appName, title: notification.title,
-                content: notification.body, at: Date()))
+                app: notification.appName, title: display.title,
+                content: display.body, at: Date()))
             if self.recentNotifications.count > Self.recentNotificationLimit {
                 self.recentNotifications.removeFirst(self.recentNotifications.count - Self.recentNotificationLimit)
             }

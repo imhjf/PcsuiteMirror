@@ -151,6 +151,18 @@
 "openID is per vivo-account (same for every phone on it), required for Wi-Fi connect AND clipboard (incl. USB — shared clipboard is account-scoped). Clipboard PC id must match the id the phone registered for this Mac at pairing, or phone→Mac clipboard won't sync. Mac/name aren't validated." = "openID 按 vivo 账号区分（同账号下所有手机相同），无线连接和剪贴板都需要（USB 也需要 — 超级剪贴板按账号隔离）。剪贴板 PC id 必须与手机配对时为本 Mac 注册的 id 一致，否则手机→Mac 剪贴板不同步。MAC / 名称不校验。";
 "Done" = "完成";
 
+"收到一条 12306 行程卡片提醒" = "收到一条 12306 行程卡片提醒";
+"收到一条服务卡片提醒" = "收到一条服务卡片提醒";
+
+"Received a train trip card reminder" = "收到一条火车/高铁行程卡片提醒";
+"Received a flight card reminder" = "收到一条航班卡片提醒";
+"Received an express delivery card reminder" = "收到一条快递物流卡片提醒";
+"Received a weather card reminder" = "收到一条天气卡片提醒";
+"Received a schedule card reminder" = "收到一条日程卡片提醒";
+"Received a hotel card reminder" = "收到一条酒店住宿卡片提醒";
+"Received a movie or show ticket card reminder" = "收到一条电影/演出票务卡片提醒";
+"Received a ride-hailing card reminder" = "收到一条打车/用车卡片提醒";
+
 /* verify-code notification */
 "Verification code" = "验证码";
 "%@ copied to clipboard" = "%@ 已复制到剪贴板";
@@ -423,3 +435,9 @@
 "Security" = "安全";
 "Cancel pending screen lock" = "取消即将进行的锁屏";
 "Locks after a session stays disconnected for the delay. Link loss or session end skips locking if you used the keyboard or mouse in the last 60s; manual disconnect does not." = "会话断开持续超过延迟时间后锁屏。链路丢失或会话结束时，若最近 60 秒内有键鼠操作则跳过本次锁屏；手动断开不受此限制。";
+
+/* Call relay diagnostics */
+"Call relay probe (experimental)" = "通话接力探针（实验性）";
+"Probe call control WSS (:10381)" = "测试通话控制 WSS（:10381）";
+"Call Relay Diagnostics" = "通话接力诊断";
+"Off by default and never saved across launches or reconnects. On the shared control WS it sends PC_CONFIG (phoneCall:true) and listens; it records only field names, switch booleans and numeric states — never numbers, locations or text bodies. The WSS test uses the official subprotocol-only handshake and sends only heartbeat pings (never answer/hangup)." = "默认关闭，重启或重连后均自动恢复关闭。在共享控制 WS 上发送 PC_CONFIG（phoneCall:true）并只读监听；日志只记录字段名、开关布尔值与数值状态，绝不记录号码、位置或文本正文。WSS 测试使用官方纯子协议握手，只发送心跳 Ping（绝不发送接听/挂断指令）。";
