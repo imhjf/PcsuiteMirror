@@ -11,7 +11,7 @@
     <item>
       <title>v0.2.1</title>
       <pubDate>Wed, 30 Dec 2026 03:22:14 +0000</pubDate>
-      <sparkle:version>20</sparkle:version>
+      <sparkle:version>21</sparkle:version>
       <sparkle:shortVersionString>0.2.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
       <description><![CDATA[
@@ -54,7 +54,7 @@
 <p>GPLv3 — Copyright (C) 2026 xVanTuring.</p>
 <p><a href="https://github.com/imhjf/PcsuiteMirror/releases/tag/v0.2.1">View full release on GitHub →</a></p>
       ]]></description>
-      <enclosure url="https://github.com/imhjf/PcsuiteMirror/releases/download/v0.2.1/PcsuiteMirror-0.2.1.zip" length="5764480" type="application/octet-stream" sparkle:edSignature="GNWLK9MyKlMlPREHuwKATzMqOz/Y9yn/99BehrCYDfsEbTuSB+hBDNq9iazcpR6uitpI8wevPD+V8nrFhIwcDg==" />
+      <enclosure url="https://github.com/imhjf/PcsuiteMirror/releases/download/v0.2.1/PcsuiteMirror-0.2.1.zip" length="5769553" type="application/octet-stream" sparkle:edSignature="9g6N5hHL6O94du02Wai68UXwOgtG924XcYoLT9iZcwd640Y92e1EwoVSLvr6AQFJpBO1NUf7diw0WzH2Jl85Cw==" />
     </item>
     <item>
       <title>v0.1.9</title>
