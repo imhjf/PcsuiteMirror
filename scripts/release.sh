@@ -26,16 +26,22 @@
 #           gh (authenticated with push/release access to origin).
 #
 # Usage:
-#   ./scripts/release.sh <version> [--notes-file <path>] [--dry-run] [--no-rust]
+#   ./scripts/release.sh <version> [--notes-file <path>] [--dry-run] [--no-rust] [--overwrite]
 #
 # Examples:
 #   ./scripts/release.sh 0.2.1 --notes-file docs/release-notes-0.2.0.md
 #   ./scripts/release.sh 0.2.1 --dry-run
+#   ./scripts/release.sh 0.2.1 --overwrite --no-rust
 #
 # --dry-run: bumps + builds + fixed-cert signs + makes zip/DMG locally, but skips
 #            commit, tag, push, GitHub Release and appcast, reverting project.yml
 #            afterwards so the tree stays clean.
 # --no-rust: skip building the Rust core (assumes ../pcsuite-rs lib already built).
+# --overwrite: allow re-publishing an existing tag / GitHub release of the SAME
+#            version: overwrites the release assets with --clobber AND replaces
+#            (not duplicates) the matching appcast.xml item. Without this flag,
+#            an existing tag or release aborts in pre-flight before any build
+#            or upload, so assets can never be clobbered without appcast sync.
 
 set -euo pipefail
 
@@ -57,13 +63,15 @@ VERSION=""
 NOTES_FILE=""
 DRY_RUN=false
 BUILD_RUST=true
+OVERWRITE=false
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --notes-file) NOTES_FILE="${2:?--notes-file needs a path}"; shift 2 ;;
         --dry-run)    DRY_RUN=true; shift ;;
         --no-rust)    BUILD_RUST=false; shift ;;
-        -h|--help)    sed -n '1,32p' "$0"; exit 0 ;;
+        --overwrite)  OVERWRITE=true; shift ;;
+        -h|--help)    sed -n '1,45p' "$0"; exit 0 ;;
         -*)           echo "Unknown flag: $1" >&2; exit 1 ;;
         *)
             if [[ -z "$VERSION" ]]; then VERSION="$1"; shift
@@ -73,7 +81,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 usage() {
-    echo "Usage: $0 <version X.Y.Z[.W]> [--notes-file PATH] [--dry-run] [--no-rust]" >&2
+    echo "Usage: $0 <version X.Y.Z[.W]> [--notes-file PATH] [--dry-run] [--no-rust] [--overwrite]" >&2
     exit 1
 }
 [[ -n "$VERSION" ]] || usage
@@ -158,6 +166,18 @@ echo "    codesign identity: $CERT_INFO"
 
 PRIVATE_KEY="$(resolve_private_key)" || exit 1
 [[ -n "$PRIVATE_KEY" ]] || { echo "ERROR: Sparkle private key is empty" >&2; exit 1; }
+# sign_update only accepts a 32-byte seed (or 96-byte legacy blob); local key files
+# are often 64 bytes (seed || publicKey), so normalize to the 32-byte seed here.
+PRIVATE_KEY="$(python3 - "$PRIVATE_KEY" <<'PYKEY'
+import sys, base64
+raw = base64.b64decode(sys.argv[1].strip())
+if len(raw) == 64:
+    raw = raw[:32]
+if len(raw) != 32:
+    sys.exit("ERROR: Sparkle private key must decode to 32 or 64 bytes (seed)")
+print(base64.b64encode(raw).decode())
+PYKEY
+)" || exit 1
 
 if [[ -n "$NOTES_FILE" ]]; then
     [[ -f "$NOTES_FILE" ]] || { echo "ERROR: --notes-file not found: $NOTES_FILE" >&2; exit 1; }
@@ -170,9 +190,22 @@ if [[ "$DRY_RUN" == "false" ]]; then
         || { echo "ERROR: working tree dirty. Commit or stash first." >&2; git status --short >&2; exit 1; }
     BRANCH="$(git rev-parse --abbrev-ref HEAD)"
     [[ "$BRANCH" == "main" ]] || { echo "ERROR: non-dry-run release must run on main (currently '$BRANCH')." >&2; exit 1; }
+    TAG_EXISTS=false
     if git rev-parse --verify "refs/tags/${TAG}" >/dev/null 2>&1 \
-        || git ls-remote --tags origin "${TAG}" | grep -q "refs/tags/${TAG}$"; then
-        echo "ERROR: tag ${TAG} already exists locally or on origin." >&2; exit 1
+        || git ls-remote --tags origin "refs/tags/${TAG}" | grep -q "refs/tags/${TAG}$"; then
+        TAG_EXISTS=true
+    fi
+    RELEASE_EXISTS=false
+    if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+        RELEASE_EXISTS=true
+    fi
+    if [[ "$TAG_EXISTS" == "true" || "$RELEASE_EXISTS" == "true" ]]; then
+        if [[ "$OVERWRITE" != "true" ]]; then
+            echo "ERROR: ${TAG} already exists (tag=${TAG_EXISTS}, GitHub release=${RELEASE_EXISTS})." >&2
+            echo "       Bump to a new version, or pass --overwrite to re-publish and update appcast." >&2
+            exit 1
+        fi
+        echo "==> --overwrite: will re-publish existing ${TAG} and replace its appcast item"
     fi
 fi
 
@@ -258,6 +291,55 @@ hdiutil create -volname "${PRODUCT} ${VERSION}" -srcfolder "$DMG_STAGE" -ov -for
 rm -rf "$DMG_STAGE"
 trap - ERR
 
+# ── Sign zip with EdDSA + pre-build/validate appcast BEFORE touching GitHub ──
+echo "==> Signing ${ZIP_ASSET} with fork Sparkle EdDSA key"
+SIGN_LINE="$(printf '%s\n' "$PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - "$ZIP")"
+ED_SIG="$(echo "$SIGN_LINE" | sed -E 's/.*sparkle:edSignature="([^"]+)".*/\1/')"
+ASSET_LEN="$(echo "$SIGN_LINE" | sed -E 's/.*length="([^"]+)".*/\1/')"
+EXPECTED_LEN="$(stat -f%z "$ZIP")"
+if [[ -z "$ED_SIG" || -z "$ASSET_LEN" || "$ED_SIG" == "$SIGN_LINE" || "$ASSET_LEN" != "$EXPECTED_LEN" ]]; then
+    echo "ERROR: failed to sign zip or length mismatch: $SIGN_LINE (expected length $EXPECTED_LEN)" >&2
+    revert_bump
+    exit 1
+fi
+printf '%s\n' "$PRIVATE_KEY" | "$SIGN_UPDATE" --verify --ed-key-file - "$ZIP" "$ED_SIG" \
+    || { echo "ERROR: sign_update self-verification failed; aborting before release." >&2; revert_bump; exit 1; }
+
+DOWNLOAD_URL="https://github.com/${GH_REPO}/releases/download/${TAG}/${ZIP_ASSET}"
+RELEASE_LINK="https://github.com/${GH_REPO}/releases/tag/${TAG}"
+
+NOTES_MD_FILE="$(mktemp)"
+trap 'rm -f "$NOTES_MD_FILE" "${APPCAST_STAGED:-/nonexistent}"' EXIT
+if [[ -n "$NOTES_FILE" ]]; then
+    cat "$NOTES_FILE" > "$NOTES_MD_FILE"
+else
+    PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+    git log ${PREV_TAG:+"${PREV_TAG}..${TAG}"} --no-merges --pretty='- %s' \
+        | grep -vE '^- (release|appcast)' > "$NOTES_MD_FILE" || true
+fi
+[[ -s "$NOTES_MD_FILE" ]] || printf -- '- %s\n' "$TITLE" > "$NOTES_MD_FILE"
+
+# Stage the appcast update in a temp copy so XML/signing errors happen BEFORE upload.
+APPCAST_STAGED="$(mktemp)"
+cp "$APPCAST" "$APPCAST_STAGED"
+python3 - "$APPCAST_STAGED" "$VERSION" <<'PYDEDUP'
+import sys, re
+path, version = sys.argv[1], sys.argv[2]
+s = open(path).read()
+items = re.findall(r'\s*<item>.*?</item>', s, flags=re.S)
+removed = 0
+for item in items:
+    if f'<sparkle:shortVersionString>{version}</sparkle:shortVersionString>' in item:
+        s = s.replace(item, '', 1)
+        removed += 1
+open(path, 'w').write(s)
+if removed:
+    print(f"==> Replacing {removed} existing appcast item(s) for {version}")
+PYDEDUP
+python3 scripts/insert_appcast_item.py "$APPCAST_STAGED" "$TAG" "$VERSION" "$next_build" \
+    "$ED_SIG" "$ASSET_LEN" "$DOWNLOAD_URL" "$RELEASE_LINK" "" "$NOTES_MD_FILE"
+xmllint --noout "$APPCAST_STAGED" || { echo "ERROR: staged appcast is invalid XML; aborting before release." >&2; revert_bump; exit 1; }
+
 if [[ "$DRY_RUN" == "true" ]]; then
     echo "==> [dry-run] Reverting version bump; skipping commit / tag / release / appcast."
     revert_bump
@@ -275,45 +357,35 @@ git pull --rebase origin main
 git push origin HEAD:main
 
 echo "==> Tagging ${TAG}"
+if git rev-parse --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
+    git tag -d "$TAG" >/dev/null
+fi
 git tag -a "$TAG" -m "$TAG"
-git push origin "$TAG"
-
-echo "==> Creating GitHub release on ${GH_REPO}"
-if [[ -n "$NOTES_FILE" ]]; then
-    gh release create "$TAG" --repo "$GH_REPO" --title "$TITLE" --notes-file "$NOTES_FILE" "$ZIP" "$DMG"
+if [[ "$OVERWRITE" == "true" ]]; then
+    git push -f origin "$TAG"
 else
-    gh release create "$TAG" --repo "$GH_REPO" --title "$TITLE" --generate-notes "$ZIP" "$DMG"
+    git push origin "$TAG"
 fi
 
-# ── Sparkle: sign zip + publish appcast item ────────────────────────
-echo "==> Signing ${ZIP_ASSET} with fork Sparkle EdDSA key"
-SIGN_LINE="$(printf '%s\n' "$PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - "$ZIP")"
-ED_SIG="$(echo "$SIGN_LINE" | sed -E 's/.*sparkle:edSignature="([^"]+)".*/\1/')"
-ASSET_LEN="$(echo "$SIGN_LINE" | sed -E 's/.*length="([^"]+)".*/\1/')"
-if [[ -z "$ED_SIG" || -z "$ASSET_LEN" || "$ED_SIG" == "$SIGN_LINE" ]]; then
-    echo "ERROR: failed to parse sign_update output: $SIGN_LINE" >&2
-    echo "       The GitHub release exists; fix and add the appcast item by hand." >&2
-    exit 1
-fi
-
-DOWNLOAD_URL="https://github.com/${GH_REPO}/releases/download/${TAG}/${ZIP_ASSET}"
-RELEASE_LINK="https://github.com/${GH_REPO}/releases/tag/${TAG}"
-
-NOTES_MD_FILE="$(mktemp)"
-trap 'rm -f "$NOTES_MD_FILE"' EXIT
-if [[ -n "$NOTES_FILE" ]]; then
-    cat "$NOTES_FILE" > "$NOTES_MD_FILE"
+if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+    echo "==> GitHub release ${TAG} exists — uploading assets with --clobber"
+    gh release upload "$TAG" --repo "$GH_REPO" --clobber "$ZIP" "$DMG"
+    if [[ -n "$NOTES_FILE" ]]; then
+        gh release edit "$TAG" --repo "$GH_REPO" --notes-file "$NOTES_FILE"
+    fi
 else
-    PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
-    git log ${PREV_TAG:+"${PREV_TAG}..${TAG}"} --no-merges --pretty='- %s' \
-        | grep -vE '^- (release|appcast)' > "$NOTES_MD_FILE" || true
+    echo "==> Creating GitHub release on ${GH_REPO}"
+    if [[ -n "$NOTES_FILE" ]]; then
+        gh release create "$TAG" --repo "$GH_REPO" --title "$TITLE" --notes-file "$NOTES_FILE" "$ZIP" "$DMG"
+    else
+        gh release create "$TAG" --repo "$GH_REPO" --title "$TITLE" --generate-notes "$ZIP" "$DMG"
+    fi
 fi
-[[ -s "$NOTES_MD_FILE" ]] || printf -- '- %s\n' "$TITLE" > "$NOTES_MD_FILE"
 
-echo "==> Updating ${APPCAST}"
-python3 scripts/insert_appcast_item.py "$APPCAST" "$TAG" "$VERSION" "$next_build" \
-    "$ED_SIG" "$ASSET_LEN" "$DOWNLOAD_URL" "$RELEASE_LINK" "" "$NOTES_MD_FILE"
-xmllint --noout "$APPCAST" || { echo "ERROR: $APPCAST is not valid XML — not pushing." >&2; exit 1; }
+# Assets are now on GitHub: publish the pre-validated appcast immediately.
+echo "==> Publishing pre-validated ${APPCAST}"
+cp "$APPCAST_STAGED" "$APPCAST"
+xmllint --noout "$APPCAST" || { echo "ERROR: $APPCAST is not valid XML after copy!" >&2; exit 1; }
 
 git add "$APPCAST"
 git commit -m "appcast: ${TAG}"
