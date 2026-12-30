@@ -441,3 +441,6 @@
 "Probe call control WSS (:10381)" = "测试通话控制 WSS（:10381）";
 "Call Relay Diagnostics" = "通话接力诊断";
 "Off by default and never saved across launches or reconnects. On the shared control WS it sends PC_CONFIG (phoneCall:true) and listens; it records only field names, switch booleans and numeric states — never numbers, locations or text bodies. The WSS test uses the official subprotocol-only handshake and sends only heartbeat pings (never answer/hangup)." = "默认关闭，重启或重连后均自动恢复关闭。在共享控制 WS 上发送 PC_CONFIG（phoneCall:true）并只读监听；日志只记录字段名、开关布尔值与数值状态，绝不记录号码、位置或文本正文。WSS 测试使用官方纯子协议握手，只发送心跳 Ping（绝不发送接听/挂断指令）。";
+
+"Copy probe log" = "复制探针日志";
+"Copied ✓" = "已复制 ✓";

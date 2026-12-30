@@ -416,3 +416,6 @@
 "Probe call control WSS (:10381)" = "Probe call control WSS (:10381)";
 "Call Relay Diagnostics" = "Call Relay Diagnostics";
 "Off by default and never saved across launches or reconnects. On the shared control WS it sends PC_CONFIG (phoneCall:true) and listens; it records only field names, switch booleans and numeric states — never numbers, locations or text bodies. The WSS test uses the official subprotocol-only handshake and sends only heartbeat pings (never answer/hangup)." = "Off by default and never saved across launches or reconnects. On the shared control WS it sends PC_CONFIG (phoneCall:true) and listens; it records only field names, switch booleans and numeric states — never numbers, locations or text bodies. The WSS test uses the official subprotocol-only handshake and sends only heartbeat pings (never answer/hangup).";
+
+"Copy probe log" = "Copy probe log";
+"Copied ✓" = "Copied ✓";

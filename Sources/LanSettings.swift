@@ -160,6 +160,7 @@ enum PreferencesTab: Int, CaseIterable {
 struct GeneralTab: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var updater = UpdaterService.shared
+    @State private var probeLogCopied = false
 
     var body: some View {
         Form {
@@ -206,6 +207,14 @@ struct GeneralTab: View {
                     HStack {
                         Button(L("Probe call control WSS (:10381)")) { model.runCallWssProbe() }
                             .disabled(!model.isConnected || model.callProbeWssBusy)
+                        Button(probeLogCopied ? L("Copied ✓") : L("Copy probe log")) {
+                            Pasteboard.copy(model.callProbeLog.joined(separator: "\n"))
+                            probeLogCopied = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                probeLogCopied = false
+                            }
+                        }
+                        .disabled(model.callProbeLog.isEmpty)
                         if model.callProbeWssBusy {
                             ProgressView().controlSize(.small)
                         }
