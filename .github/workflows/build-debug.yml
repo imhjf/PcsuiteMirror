@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone https://github.com/imhjf/pcsuite-rs "$GITHUB_WORKSPACE/../pcsuite-rs"
-          git -C "$GITHUB_WORKSPACE/../pcsuite-rs" checkout 61dd677fca10285ab6cb3e9edf1252e412996453
+          git -C "$GITHUB_WORKSPACE/../pcsuite-rs" checkout 381dbcf13bc8d6de47bdd22729212d7710189aad
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable

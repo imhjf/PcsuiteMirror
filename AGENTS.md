@@ -69,7 +69,7 @@ branch so far: `feat/phone-notification-filters`.
 - **Rust 依赖来源与 pin**：本仓库 `project.yml` 通过 `$(PROJECT_DIR)/../pcsuite-rs` 链接本地 Rust
   静态库与生成桥接。剪贴板修复在 fork `https://github.com/imhjf/pcsuite-rs` 分支
   `main` 上，当前已验证 commit 完整 SHA 为
-  `61dd677fca10285ab6cb3e9edf1252e412996453`。`.github/workflows/release.yml` 和
+  `381dbcf13bc8d6de47bdd22729212d7710189aad`。`.github/workflows/release.yml` 和
   `build-debug.yml` 均 clone `imhjf/pcsuite-rs` 并在 `build-macos.sh` 前 `checkout` 该 SHA。
   本地编译 `../pcsuite-rs` 时也请切到该分支/commit，并确保 `cargo`/`rustc` 在 `PATH`
   （如 `/opt/homebrew/bin`）。修改 Rust 后需在 Rust 仓库跑 `cargo build -p pcsuite-ffi`
@@ -106,7 +106,7 @@ branch so far: `feat/phone-notification-filters`.
 - [ ] Fork 特有功能逻辑不被回退：通知五列尾部解析（兼容正文含 Tab）、黑名单优先级、2 秒同项去重窗口、Mac 客户端运行过滤、`disable_clipboard` vs `graceful_disconnect`（`teardownLocked()` 必须调 `graceful_disconnect()`，关剪贴板开关只能调 `disable_clipboard()`，Swift 侧不加默认整会话重连看门狗）。
 
 ### 2. `pcsuite-rs` 冲突取舍与 Rust 特有文件
-- [ ] 保留 fork 的 **`spawn_clipboard_supervisor` 恢复架构**（单实例协调、5s 防抖、15s/60s/5min 退避、Up 满 60s 重置预算、取消/死亡中断等待）和 `ClipboardRuntime` 托管，不要退回上游的 `clip_handshake` + `self.tasks.push` 旧结构；保留 PC→手机短文本优先走控制 WS 的路径。
+- [ ] 保留 fork 的 **`spawn_clipboard_supervisor` 恢复架构**（单实例协调、5s 防抖、15s/60s/5min 退避、Up 满 60s 重置预算、取消/死亡中断等待）和 `ClipboardRuntime` 托管，不要退回上游的 `clip_handshake` + `self.tasks.push` 旧结构；保留 PC→手机短文本优先走控制 WS 的路径（必须走 `send_acked` 等真实 socket 写完成回执才标 `last_text`，底层写失败丢弃 ack 时当轮回退 8904，勿退回只入队的 `control.send`）。
 - [ ] `disable_clipboard` vs `graceful_disconnect` 语义保持分离；关剪贴板不发送整会话 `"close"`，整会话下线由 `teardownLocked()` 走 `graceful_disconnect()`。
 - [ ] 上游修复（如 8903 vdfs 断连帧）移植进 supervisor 时，保持现有 `RoundOutcome::RelayTimeout` 区分：**只对“握手成功但 8904 回连超时且仍未 Up”触发 8903**（`RoundOutcome::Failed` 无回复不触发），且 reset 期间能响应 Up/dead/cancel 并带 5s 整体超时；非 USB 才传 `vdfs_reset_host`。同时检查 `run_8904_conn` 的 writer `JoinHandle` 不被二次 `await`（writer 先退出已消费结果，`writer_reaped` 防重复 poll panic）。
 - [ ] `Cargo.toml` / `Cargo.lock` 冲突解决后检查关键依赖特性不丢（如测试用的 `socket2`、Tokio `test-util`），运行 `cargo test --workspace --locked` 验证。
