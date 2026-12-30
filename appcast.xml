@@ -9,6 +9,21 @@
     <language>en</language>
     <!-- BEGIN-ITEMS (release.sh inserts new entries here, newest first) -->
     <item>
+      <title>v0.2.1.2</title>
+      <pubDate>Wed, 30 Dec 2026 08:44:50 +0000</pubDate>
+      <sparkle:version>24</sparkle:version>
+      <sparkle:shortVersionString>0.2.1.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+<ul>
+<li>通话接力诊断探针增强：<code>forward_telecom_message</code> 汇总现在会显示<strong>纯数字 <code>text</code> 状态值</strong>（其他文本仍只显示长度）、不含原文的 <code>sessionId</code> 关联标签 <code>session_tag</code>（用于判断多条事件是否属于同一通话会话），以及 <code>TELECOM_INFO</code> 的 <code>isVideoCall</code> 布尔值；依然不输出号码、位置或正文。</li>
+<li>使用 fork 固定证书 <code>PcsuiteMirror Local Sign</code> 本地签名（未 Apple 公证）；构建号 23 → 24。</li>
+</ul>
+<p><a href="https://github.com/imhjf/PcsuiteMirror/releases/tag/v0.2.1.2">View full release on GitHub →</a></p>
+      ]]></description>
+      <enclosure url="https://github.com/imhjf/PcsuiteMirror/releases/download/v0.2.1.2/PcsuiteMirror-0.2.1.2-b24.zip" length="5837399" type="application/octet-stream" sparkle:edSignature="aS/LAFJwztZ0sMtYKmXVKm3+EVblAqQocHRGE97noU+Jk8VhmeZJBHwK0lDNF2i6qZ7MW1VBoSqfmuHpnNBuCA==" />
+    </item>
+    <item>
       <title>v0.2.1.1</title>
       <pubDate>Wed, 30 Dec 2026 07:45:51 +0000</pubDate>
       <sparkle:version>23</sparkle:version>
