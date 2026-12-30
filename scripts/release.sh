@@ -88,22 +88,11 @@ usage() {
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] \
     || { echo "ERROR: version must be X.Y.Z or X.Y.Z.W (got '$VERSION')" >&2; exit 1; }
 
-current_short=$(grep -E 'MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
-current_build=$(grep -E 'CURRENT_PROJECT_VERSION:' project.yml | head -1 | sed -E 's/.*"([0-9]+)".*/\1/')
-next_build=$((current_build + 1))
-
 TAG="v${VERSION}"
 TITLE="v${VERSION}"
 DIST_DIR="dist/${TAG}"
-# Include build number in asset names so re-publishing never overwrites a zip
-# that an already-published appcast item still points to (immutable download URL).
-ZIP_ASSET="${PRODUCT}-${VERSION}-b${next_build}.zip"
-DMG_ASSET="${PRODUCT}-${VERSION}-b${next_build}.dmg"
-ZIP="${DIST_DIR}/${ZIP_ASSET}"
-DMG="${DIST_DIR}/${DMG_ASSET}"
 APP="${DIST_DIR}/${PRODUCT}.app"
-
-echo "==> Version $VERSION • Tag $TAG • Assets $ZIP_ASSET + $DMG_ASSET"
+echo "==> Version $VERSION • Tag $TAG"
 echo "==> Fixed-certificate signing (not Apple-notarized unless using Developer ID + notary)"
 
 # ── Pre-flight ──────────────────────────────────────────────────────
@@ -192,9 +181,9 @@ PUB_CHECK_SWIFT="$PUB_CHECK_DIR/pubcheck.swift"
 cat > "$PUB_CHECK_SWIFT" <<'SWIFT'
 import Foundation
 import CryptoKit
-let args = CommandLine.arguments
-let seed = Data(base64Encoded: args[1])!
-let expected = args[2]
+let seedB64 = readLine(strippingNewline: true) ?? ""
+let seed = Data(base64Encoded: seedB64.trimmingCharacters(in: .whitespacesAndNewlines))!
+let expected = CommandLine.arguments[1]
 do {
     let priv = try Curve25519.Signing.PrivateKey(rawRepresentation: seed)
     let derived = priv.publicKey.rawRepresentation.base64EncodedString()
@@ -208,7 +197,7 @@ do {
     exit(1)
 }
 SWIFT
-swift "$PUB_CHECK_SWIFT" "$PRIVATE_KEY" "$ED_PUBKEY" || { rm -rf "$PUB_CHECK_DIR"; exit 1; }
+printf '%s\n' "$PRIVATE_KEY" | swift "$PUB_CHECK_SWIFT" "$ED_PUBKEY" || { rm -rf "$PUB_CHECK_DIR"; exit 1; }
 rm -rf "$PUB_CHECK_DIR"
 
 if [[ -n "$NOTES_FILE" ]]; then
@@ -241,6 +230,24 @@ if [[ "$DRY_RUN" == "false" ]]; then
     fi
 fi
 
+# Sync baseline BEFORE computing next_build / asset names so two machines do not
+# derive colliding build numbers from stale local project.yml, and build
+# reproducibly from the remote main tip.
+if [[ "$DRY_RUN" == "false" ]]; then
+    echo "==> Syncing local main with origin/main before version bump"
+    git pull --rebase origin main
+fi
+current_short=$(grep -E 'MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+current_build=$(grep -E 'CURRENT_PROJECT_VERSION:' project.yml | head -1 | sed -E 's/.*"([0-9]+)".*/\1/')
+next_build=$((current_build + 1))
+# Immutable per-build asset names; upload NEVER uses --clobber, so a name collision
+# fails safely instead of overwriting a zip an existing appcast item points to.
+ZIP_ASSET="${PRODUCT}-${VERSION}-b${next_build}.zip"
+DMG_ASSET="${PRODUCT}-${VERSION}-b${next_build}.dmg"
+ZIP="${DIST_DIR}/${ZIP_ASSET}"
+DMG="${DIST_DIR}/${DMG_ASSET}"
+echo "==> Assets: $ZIP_ASSET + $DMG_ASSET"
+
 # Regenerate project and fetch Sparkle tools before resolving versions.
 xcodegen >/dev/null
 echo "==> Resolving SPM packages (Sparkle sign_update)"
@@ -254,12 +261,9 @@ if [[ "$BUILD_RUST" == "true" ]]; then
     "$RUST_BUILD"
 fi
 
-# ── Bump version in project.yml ─────────────────────────────────────
+# ── Bump version in project.yml (snapshot + trap BEFORE first edit) ──
 
-echo "==> Version bump ${current_short} (build ${current_build}) → ${VERSION} (build ${next_build})"
-sed -i.bak -E "s/(MARKETING_VERSION: )\"[^\"]+\"/\\1\"${VERSION}\"/" project.yml
-sed -i.bak -E "s/(CURRENT_PROJECT_VERSION: )\"[^\"]+\"/\\1\"${next_build}\"/" project.yml
-rm -f project.yml.bak
+
 
 # Snapshot-based revert (NOT `git checkout -- project.yml`) so a --dry-run on a
 # tree that already had local edits to project.yml cannot discard user changes.
@@ -288,6 +292,10 @@ on_exit() {
 }
 trap on_exit EXIT
 trap 'exit 130' INT TERM
+echo "==> Version bump ${current_short} (build ${current_build}) → ${VERSION} (build ${next_build})"
+sed -i.bak -E "s/(MARKETING_VERSION: )\"[^\"]+\"/\\1\"${VERSION}\"/" project.yml
+sed -i.bak -E "s/(CURRENT_PROJECT_VERSION: )\"[^\"]+\"/\\1\"${next_build}\"/" project.yml
+rm -f project.yml.bak
 
 xcodegen >/dev/null
 
@@ -367,10 +375,12 @@ else
 fi
 [[ -s "$NOTES_MD_FILE" ]] || printf -- '- %s\n' "$TITLE" > "$NOTES_MD_FILE"
 
-# Stage the appcast update in a temp copy so XML/signing errors happen BEFORE upload.
-APPCAST_STAGED="$(mktemp)"
-cp "$APPCAST" "$APPCAST_STAGED"
-python3 - "$APPCAST_STAGED" "$VERSION" <<'PYDEDUP'
+# Build + validate appcast from current $APPCAST base (callable again after rebase
+# so concurrent feed entries merged by rebase are preserved).
+build_staged_appcast() {
+    local out="$1"
+    cp "$APPCAST" "$out"
+    python3 - "$out" "$VERSION" <<'PYDEDUP'
 import sys, re
 path, version = sys.argv[1], sys.argv[2]
 s = open(path).read()
@@ -384,9 +394,18 @@ open(path, 'w').write(s)
 if removed:
     print(f"==> Replacing {removed} existing appcast item(s) for {version}")
 PYDEDUP
-python3 scripts/insert_appcast_item.py "$APPCAST_STAGED" "$TAG" "$VERSION" "$next_build" \
-    "$ED_SIG" "$ASSET_LEN" "$DOWNLOAD_URL" "$RELEASE_LINK" "" "$NOTES_MD_FILE"
-xmllint --noout "$APPCAST_STAGED" || { echo "ERROR: staged appcast is invalid XML; aborting before release." >&2; revert_bump; exit 1; }
+    python3 scripts/insert_appcast_item.py "$out" "$TAG" "$VERSION" "$next_build" \
+        "$ED_SIG" "$ASSET_LEN" "$DOWNLOAD_URL" "$RELEASE_LINK" "" "$NOTES_MD_FILE"
+    xmllint --noout "$out"
+}
+
+# Pre-validate appcast BEFORE any upload.
+APPCAST_STAGED="$(mktemp)"
+if ! build_staged_appcast "$APPCAST_STAGED"; then
+    echo "ERROR: staged appcast invalid; aborting before release." >&2
+    revert_bump
+    exit 1
+fi
 
 if [[ "$DRY_RUN" == "true" ]]; then
     echo "==> [dry-run] Reverting version bump; skipping commit / tag / release / appcast."
@@ -421,10 +440,10 @@ if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
         echo "ERROR: GitHub release ${TAG} appeared while building; refusing to overwrite without --overwrite." >&2
         exit 1
     fi
-    # Assets carry a fresh build number in their filename, so overwriting them
-    # cannot invalidate an already-published appcast item pointing to old files.
-    echo "==> GitHub release ${TAG} exists — uploading new build assets with --clobber"
-    gh release upload "$TAG" --repo "$GH_REPO" --clobber "$ZIP" "$DMG"
+    # Never pass --clobber: assets are named per build, so a name collision
+    # aborts here rather than overwriting a zip an existing feed item references.
+    echo "==> GitHub release ${TAG} exists — uploading new build assets (no clobber)"
+    gh release upload "$TAG" --repo "$GH_REPO" "$ZIP" "$DMG"
     if [[ -n "$NOTES_FILE" ]]; then
         gh release edit "$TAG" --repo "$GH_REPO" --notes-file "$NOTES_FILE"
     fi
@@ -437,8 +456,13 @@ else
     fi
 fi
 
-# Assets are now on GitHub: publish the pre-validated appcast immediately.
-echo "==> Publishing pre-validated ${APPCAST}"
+# Assets are now on GitHub: re-stage appcast from the rebased feed (preserving any
+# concurrent entries pulled in by rebase), then commit and push.
+echo "==> Publishing ${APPCAST}"
+if ! build_staged_appcast "$APPCAST_STAGED"; then
+    echo "ERROR: post-rebase appcast staging failed; run release again to restore feed." >&2
+    exit 1
+fi
 cp "$APPCAST_STAGED" "$APPCAST"
 xmllint --noout "$APPCAST" || { echo "ERROR: $APPCAST is not valid XML after copy!" >&2; exit 1; }
 

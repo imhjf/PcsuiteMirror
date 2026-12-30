@@ -396,5 +396,5 @@
 "Immediately" = "Immediately";
 "%d seconds" = "%d seconds";
 "Security" = "Security";
-"Locks only after a session stays disconnected through the delay. Skipped if you used this Mac's keyboard or mouse in the last 60 seconds." = "Locks only after a session stays disconnected through the delay. Skipped if you used this Mac's keyboard or mouse in the last 60 seconds.";
 "Cancel pending screen lock" = "Cancel pending screen lock";
+"Locks after a session stays disconnected for the delay. Link loss or session end skips locking if you used the keyboard or mouse in the last 60s; manual disconnect does not." = "Locks after a session stays disconnected for the delay. Link loss or session end skips locking if you used the keyboard or mouse in the last 60s; manual disconnect does not.";

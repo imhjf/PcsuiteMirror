@@ -1,23 +1,18 @@
 ---
 name: release-app
-description: Cut and publish a new PcsuiteMirror release — bump version, build, Developer-ID sign, notarize, tag, and create the GitHub release. Use when asked to release, publish, or ship a new version. This publishes publicly and pushes to git; confirm the version number with the user first.
+description: Cut and publish a new PcsuiteMirror release (imhjf fork) — bump version, build, fixed-cert sign (no notarization), tag, create the GitHub release, and update appcast. To re-publish an existing version use `--overwrite` after confirming with the user. Use when asked to release, publish, or ship a new version. This publishes publicly and pushes to git; confirm the version number with the user first.
 ---
 
 Releasing runs `scripts/release.sh`, which does the whole chain end to end:
-bump version → build Rust core → Release build → Developer-ID sign (hardened
-runtime) → notarize + staple the `.app` → zip + dmg → notarize + staple the
-`.dmg` → commit the version bump → push `main` → tag `vX.Y.Z` → create a GitHub
+bump version → build Rust core → Release build → fixed-cert sign (`PcsuiteMirror Local Sign`, **no Developer ID / no notarization**) → zip + dmg (named `PcsuiteMirror-<ver>-b<build>.zip`) → commit the version bump → push `main` → tag `vX.Y.Z` → create a GitHub
 release with both assets attached → Sparkle-sign the zip (`sign_update`) → insert
 an `<item>` into `appcast.xml` → commit `appcast: vX.Y.Z` → push `main`.
 
 Installed copies update through Sparkle 2, polling `appcast.xml` on `main`
-(`SUFeedURL` in `Config/Info.plist`). The EdDSA key is the one Perch/ZedisUI use;
-its private half must be in the login keychain (the script checks
-`generate_keys -p` against `SUPublicEDKey`). Never generate a new key. The
+(`SUFeedURL` in `Config/Info.plist`) and points to `imhjf/PcsuiteMirror`. The EdDSA private key is read from `SPARKLE_EDDSA_PRIVATE_KEY` > `$SPARKLE_EDDSA_KEY_FILE` > `~/.config/pcsuitemirror/eddsa-private-key.txt` (NOT the login keychain); preflight verifies its derived public key matches `SUPublicEDKey`. Never generate a new key. The
 release notes file also becomes the notes in Sparkle's update window.
 
-**`--dry-run` reverts `project.yml` with `git checkout`** — commit any
-`project.yml` edits first or they are lost.
+**`--dry-run` restores `project.yml` from a pre-bump snapshot** — safe on a dirty tree; uncommitted abnormal exits also auto-restore it. Re-publishing an existing tag/release without `--overwrite` aborts in preflight; with `--overwrite` assets are uploaded WITHOUT `--clobber` (new build-numbered filenames).
 
 **This is outward-facing and hard to undo** (public GitHub release, pushed tag +
 commits). Confirm the version number with the user before running the real
@@ -93,11 +88,9 @@ LOG="$SCRATCHPAD/release-X.Y.Z.log"   # or any temp path
 ```
 
 Watch the log for these milestones (all must appear):
-`** BUILD SUCCEEDED **` → `Authority=Developer ID Application` → `.app` `status:
-Accepted` → `.dmg` `status: Accepted` → `Gatekeeper … accepted` →
-`Release vX.Y.Z done` + the release URL. The `appcast: vX.Y.Z` commit comes right
-before that final line — if `sign_update` fails, the GitHub release already
-exists and the appcast item has to be added by hand.
+`** BUILD SUCCEEDED **` → `Authority=PcsuiteMirror Local Sign` → `satisfies its Designated Requirement` →
+`Sparkle public key verified` (or earlier preflight check) → `Release X.Y.Z published` + the release URL.
+Signing and appcast pre-validation run BEFORE upload (`PcsuiteMirror Local Sign` fixed cert; there is NO Developer ID or Gatekeeper notarization step on this fork).
 
 ## Step 6 — verify the publish landed
 
@@ -107,7 +100,7 @@ git status --porcelain && echo "(tree clean)"
 [ "$(git rev-parse HEAD)" = "$(git rev-parse @{u})" ] && echo "in sync with origin/main"
 ```
 
-Expect both `PcsuiteMirror-X.Y.Z.dmg` and `.zip` assets, a clean tree, and HEAD
+Expect both `PcsuiteMirror-X.Y.Z-b<build>.dmg` and `.zip` assets (local `release.sh` naming), a clean tree, and HEAD
 in sync with origin.
 
 ## Gotchas

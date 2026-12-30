@@ -307,7 +307,7 @@ struct AutoLockSettingsSection: View {
         } header: {
             Text(L("Security"))
         } footer: {
-            Text(L("Locks only after a session stays disconnected through the delay. Skipped if you used this Mac's keyboard or mouse in the last 60 seconds."))
+            Text(L("Locks after a session stays disconnected for the delay. Link loss or session end skips locking if you used the keyboard or mouse in the last 60s; manual disconnect does not."))
         }
     }
 }

@@ -53,9 +53,6 @@ jobs:
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             SHOULD_RUN=true
             VERSION="$(printf '%s' "${INPUT_VERSION:-$CURRENT_VERSION}" | tr -d '[:space:]')"
-          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            SHOULD_RUN=true
-            VERSION="${GITHUB_REF#refs/tags/v}"
           elif [[ "${GITHUB_REF}" == refs/heads/main ]]; then
             case "$HEAD_MESSAGE" in
               release:*|appcast:*)
@@ -75,10 +72,8 @@ jobs:
 
           if [[ "$SHOULD_RUN" == "true" ]]; then
             [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "Invalid version: $VERSION"; exit 1; }
-            if [[ "$EVENT_NAME" != "push" || "${GITHUB_REF}" != refs/tags/v* ]]; then
-              if git ls-remote --tags origin "refs/tags/v${VERSION}" | grep -q "refs/tags/v${VERSION}$"; then
-                echo "ERROR: tag v${VERSION} already exists on origin"; exit 1
-              fi
+            if git ls-remote --tags origin "refs/tags/v${VERSION}" | grep -q "refs/tags/v${VERSION}$"; then
+              echo "ERROR: tag v${VERSION} already exists on origin"; exit 1
             fi
           fi
 
@@ -101,7 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone https://github.com/imhjf/pcsuite-rs "${{ github.workspace }}/../pcsuite-rs"
-          git -C "${{ github.workspace }}/../pcsuite-rs" checkout 381dbcf13bc8d6de47bdd22729212d7710189aad
+          git -C "${{ github.workspace }}/../pcsuite-rs" checkout 2b25cd0162834760310eb42a610d68170cc5d496
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable

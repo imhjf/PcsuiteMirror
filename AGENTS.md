@@ -34,7 +34,7 @@ branch so far: `feat/phone-notification-filters`.
   → zip + DMG → 构建号 `CURRENT_PROJECT_VERSION` 自动 +1 → 推回 `main`、打/用 tag、发
   GitHub Release 到 `imhjf/PcsuiteMirror` → 用 Secret 私钥 `sign_update --ed-key-file -`
   签名并更新 `appcast.xml`。发版前请确保本地/远端 `project.yml` 的 `MARKETING_VERSION`
-  已改成目标版本（tag 触发除外）。
+  已改成目标版本（CI 发版或手动 workflow_dispatch 也要求版本号合规且 tag 不存在）。
 - **本地脚本发版（`scripts/release.sh`，固定证书签名，避免更新后权限失效）**： `./scripts/release.sh <X.Y.Z>`
   在本地编 `../pcsuite-rs` + Release 包 → 固定证书内向外签 Sparkle 再签 App（不需要苹果公证；强制要求
   固定代码签名证书，找不到就 pre-flight 退出、绝不退回 ad-hoc）→ zip + DMG →
@@ -47,7 +47,7 @@ branch so far: `feat/phone-notification-filters`.
   跨机发版务必共用**同一个**证书，TCC 权限才跨版本继承。
   必须在 `main` 分支、干净工作区上跑；`--dry-run` 只本地打包并还原 `project.yml`（用事前快照还原，
   不会冲掉原有本地改动），不推送；`--no-rust` 跳过 Rust 编译。资产文件名带构建号
-  （`PcsuiteMirror-<ver>-b<build>.zip`）保证下载 URL 不可变，重发不会覆盖旧 feed 仍引用的 zip；
+  （`PcsuiteMirror-<ver>-b<build>.zip`）且上传不带 `--clobber`（同名碰撞报错而非覆盖），发版前会先 `git pull --rebase` 对齐远端再算 build；
   发版前会用 CryptoKit 核对私钥派生公钥 == `SUPublicEDKey`。重发已有 tag/release 加 `--overwrite`。
 
 ## 通知过滤功能（feat/phone-notification-filters）
@@ -55,8 +55,7 @@ branch so far: `feat/phone-notification-filters`.
 - 手机通知 FFI 五列为 `appName\ttitle\tcontent\tpackageName\tpendingIntentId`，
   解析在 `Sources/PhoneNotificationFilter.swift` 从尾部取包名和 Int64 ID（兼容正文含 Tab）。
 - 规则优先级：总开关 → 始终屏蔽黑名单（`package:`/`name:` key）→ Mac 客户端运行中自动忽略
-  （默认开，`DesktopAppStatus` 先按内置对应表精确匹配 bundle id，再对普通 GUI 应用按应用名、
-  Android 包名末段 token 匹配，排除 android/client/mobile/app 等泛词；`shouldForward` 走
+  （默认开，`DesktopAppStatus` 先按内置对应表精确匹配 bundle id，再对普通 GUI 应用按应用名/别名精确匹配（不做 Android 包名末段弱匹配，避免 `...photos` 误撞 Apple Photos；`shouldForward` 走
   `isDesktopRunning` 闭包）→ 正常转发。
 - 屏蔽列表默认展示常用应用预设（`PhoneNotificationFilter.presetApps`，未勾选不屏蔽），
   收到其他应用首条通知后自动并入 `knownNotificationApps` 置顶展示；名称走本地化 key。
@@ -69,7 +68,7 @@ branch so far: `feat/phone-notification-filters`.
 - **Rust 依赖来源与 pin**：本仓库 `project.yml` 通过 `$(PROJECT_DIR)/../pcsuite-rs` 链接本地 Rust
   静态库与生成桥接。剪贴板修复在 fork `https://github.com/imhjf/pcsuite-rs` 分支
   `main` 上，当前已验证 commit 完整 SHA 为
-  `381dbcf13bc8d6de47bdd22729212d7710189aad`。`.github/workflows/release.yml` 和
+  `2b25cd0162834760310eb42a610d68170cc5d496`。`.github/workflows/release.yml` 和
   `build-debug.yml` 均 clone `imhjf/pcsuite-rs` 并在 `build-macos.sh` 前 `checkout` 该 SHA。
   本地编译 `../pcsuite-rs` 时也请切到该分支/commit，并确保 `cargo`/`rustc` 在 `PATH`
   （如 `/opt/homebrew/bin`）。修改 Rust 后需在 Rust 仓库跑 `cargo build -p pcsuite-ffi`
@@ -106,7 +105,7 @@ branch so far: `feat/phone-notification-filters`.
 - [ ] Fork 特有功能逻辑不被回退：通知五列尾部解析（兼容正文含 Tab）、黑名单优先级、2 秒同项去重窗口、Mac 客户端运行过滤、`disable_clipboard` vs `graceful_disconnect`（`teardownLocked()` 必须调 `graceful_disconnect()`，关剪贴板开关只能调 `disable_clipboard()`，Swift 侧不加默认整会话重连看门狗）。
 
 ### 2. `pcsuite-rs` 冲突取舍与 Rust 特有文件
-- [ ] 保留 fork 的 **`spawn_clipboard_supervisor` 恢复架构**（单实例协调、5s 防抖、15s/60s/5min 退避、Up 满 60s 重置预算、取消/死亡中断等待）和 `ClipboardRuntime` 托管，不要退回上游的 `clip_handshake` + `self.tasks.push` 旧结构；保留 PC→手机短文本优先走控制 WS 的路径（必须走 `send_acked` 等真实 socket 写完成回执才标 `last_text`，底层写失败丢弃 ack 时当轮回退 8904，勿退回只入队的 `control.send`）。
+- [ ] 保留 fork 的 **`spawn_clipboard_supervisor` 恢复架构**（单实例协调、5s 防抖、15s/60s/5min 退避、Up 满 60s 重置预算、取消/死亡中断等待）和 `ClipboardRuntime` 托管，不要退回上游的 `clip_handshake` + `self.tasks.push` 旧结构；保留 PC→手机短文本优先走控制 WS 的路径（用 `send_acked`：收到写完成 ack 才标 `last_text`；ack 被丢弃代表明确写失败则当轮回退 8904；ack 超时结果未知时不发 8904 以免双发，仅 `mark` 6s 冷却后再试，勿退回只入队的 `control.send`）。
 - [ ] `disable_clipboard` vs `graceful_disconnect` 语义保持分离；关剪贴板不发送整会话 `"close"`，整会话下线由 `teardownLocked()` 走 `graceful_disconnect()`。
 - [ ] 上游修复（如 8903 vdfs 断连帧）移植进 supervisor 时，保持现有 `RoundOutcome::RelayTimeout` 区分：**只对“握手成功但 8904 回连超时且仍未 Up”触发 8903**（`RoundOutcome::Failed` 无回复不触发），且 reset 期间能响应 Up/dead/cancel 并带 5s 整体超时；非 USB 才传 `vdfs_reset_host`。同时检查 `run_8904_conn` 的 writer `JoinHandle` 不被二次 `await`（writer 先退出已消费结果，`writer_reaped` 防重复 poll panic）。
 - [ ] `Cargo.toml` / `Cargo.lock` 冲突解决后检查关键依赖特性不丢（如测试用的 `socket2`、Tokio `test-util`），运行 `cargo test --workspace --locked` 验证。

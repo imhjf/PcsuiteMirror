@@ -421,5 +421,5 @@
 "Immediately" = "立即";
 "%d seconds" = "%d 秒";
 "Security" = "安全";
-"Locks only after a session stays disconnected through the delay. Skipped if you used this Mac's keyboard or mouse in the last 60 seconds." = "会话断开并持续超过延迟时间后锁屏。若最近 60 秒内你在此 Mac 上有键盘或鼠标操作，则跳过本次锁屏。";
 "Cancel pending screen lock" = "取消即将进行的锁屏";
+"Locks after a session stays disconnected for the delay. Link loss or session end skips locking if you used the keyboard or mouse in the last 60s; manual disconnect does not." = "会话断开持续超过延迟时间后锁屏。链路丢失或会话结束时，若最近 60 秒内有键鼠操作则跳过本次锁屏；手动断开不受此限制。";
