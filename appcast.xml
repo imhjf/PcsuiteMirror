@@ -10,51 +10,23 @@
     <!-- BEGIN-ITEMS (release.sh inserts new entries here, newest first) -->
     <item>
       <title>v0.2.1</title>
-      <pubDate>Wed, 30 Dec 2026 03:22:14 +0000</pubDate>
-      <sparkle:version>21</sparkle:version>
+      <pubDate>Wed, 30 Dec 2026 03:54:47 +0000</pubDate>
+      <sparkle:version>22</sparkle:version>
       <sparkle:shortVersionString>0.2.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
       <description><![CDATA[
-<h3>PcsuiteMirror 0.2.1</h3>
-<p>A bug-fix release that automatically recovers the clipboard image relay after</p>
-<p>unclean Wi-Fi disconnects.</p>
-<h4>Fixed</h4>
 <ul>
-<li><strong>Automatic clipboard relay recovery on Wi-Fi reconnect</strong> — after a sudden</li>
+<li>chore: pin pcsuite-rs to merged upstream core (88e319d60d311b7d5e3fb32325d9e53d8178d8a7)</li>
+<li>docs: update pinned pcsuite-rs commit in AGENTS.md</li>
+<li>build: pin pcsuite-rs to de595c9 for PC→phone clipboard text fix</li>
+<li>Expand phone notification filters beyond WeChat</li>
+<li>chore(release): support --no-rust in release.sh and add 0.2.1 release notes</li>
+<li>Add optional auto-lock screen on session disconnect</li>
+<li>Fix sign_update invocation to pass zip path for Sparkle signature</li>
 </ul>
-<p>  network drop or an unclean disconnect, the phone's <code>vdfs</code> service could keep</p>
-<p>  a stale record for the Mac's IP and skip opening the 8904 clipboard relay on</p>
-<p>  the next Wi-Fi session (leaving only text sync over the control channel and</p>
-<p>  disabling image sync). When the relay does not connect within 3 seconds after</p>
-<p>  handshake, the core now sends a disconnect frame to the phone's 8903 port to</p>
-<p>  clear the stale state and re-handshakes automatically (falling back to</p>
-<p>  text-only sync if recovery fails).</p>
-<h4>Requirements</h4>
-<ul>
-<li>macOS 13 (Ventura) or later; collapsible sidebar groups and menu group titles</li>
-</ul>
-<p>  need macOS 14</p>
-<ul>
-<li><strong>Apple Silicon (arm64)</strong> — this build is arm64-only</li>
-<li>USB: just plug in and authorize USB debugging. Wi-Fi: pair by QR code, enter</li>
-</ul>
-<p>  your <code>openID</code> in <strong>Settings › Identity</strong>, or sign in under **Settings ›</p>
-<p>  Account**.</p>
-<h4>Install</h4>
-<p>If you have 0.1.6 or later, the app offers this update itself — click</p>
-<p><em>Update available</em> in the menu (or <em>Check for Updates…</em>).</p>
-<p>Otherwise: the build is signed with a Developer ID certificate and **notarized by</p>
-<p>Apple**, so it opens normally:</p>
-<p>1. Quit any running PcsuiteMirror, open the <code>.dmg</code> and drag</p>
-<p>   <strong>PcsuiteMirror.app</strong> to <strong>Applications</strong> (replace the old copy).</p>
-<p>2. Launch it from Applications. (It's a menu-bar app — look for its icon in the</p>
-<p>   menu bar, not the Dock.)</p>
-<p>The <code>.zip</code> is the same notarized app if you prefer that over the disk image.</p>
-<h4>License</h4>
-<p>GPLv3 — Copyright (C) 2026 xVanTuring.</p>
 <p><a href="https://github.com/imhjf/PcsuiteMirror/releases/tag/v0.2.1">View full release on GitHub →</a></p>
       ]]></description>
-      <enclosure url="https://github.com/imhjf/PcsuiteMirror/releases/download/v0.2.1/PcsuiteMirror-0.2.1.zip" length="5769553" type="application/octet-stream" sparkle:edSignature="9g6N5hHL6O94du02Wai68UXwOgtG924XcYoLT9iZcwd640Y92e1EwoVSLvr6AQFJpBO1NUf7diw0WzH2Jl85Cw==" />
+      <enclosure url="https://github.com/imhjf/PcsuiteMirror/releases/download/v0.2.1/PcsuiteMirror-0.2.1.zip" length="5769569" type="application/octet-stream" sparkle:edSignature="FuV3liqT9pQzp8r7qH2NLQnVTki9YN0L+eV2rwMHlJfaZoMFEYlrGhAyPCG2Fp6afIuXkrZA1/D7tO+uGENCAw==" />
     </item>
   </channel>
 </rss>
