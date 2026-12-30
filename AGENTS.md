@@ -82,3 +82,31 @@ branch so far: `feat/phone-notification-filters`.
   - `s.enable_clipboard(recv, send)`（`throws`）：Rust 侧幂等，同方向重复调用为 no-op，仅切方向复用 8904
     监听与 PC key/iv 且不重发 `startup`。运行期 8904 掉线由 Rust 单实例恢复监督任务自动重握手（防抖 5s、
     15s/60s/5min 退避冷却、Up 满 60s 重置预算），Swift **不要**加默认整会话重连看门狗。
+
+## 从上游同步代码 Checklist（每次 merge 上游前逐项核对）
+
+> 本机/CI 注意远端命名：AGENTS 上方旧文把上游叫 `origin`、fork 叫 `fork`；部分本地 clone 里
+> `origin` 是 fork（`imhjf/*`），`upstream` 才是上游（`PcsuiteMirror` 组织）。操作前先 `git remote -v` 确认。
+
+### 0. 准备与顺序
+- [ ] 两个仓库工作区都干净；确认远端指向正确（`origin` = fork，`upstream` = 上游组织）。
+- [ ] **先同步 `pcsuite-rs`**：在 `pcsuite-rs` 合并 `upstream/main`（用 merge commit，不要 rebase/reset 丢掉 fork 提交），跑 `cargo test --workspace` 通过后 **push 到 fork 的 `main`**，记下合并后的完整 commit SHA。
+- [ ] 再同步 `PcsuiteMirror`：合并 `upstream/main`，处理冲突时按下面清单取舍。
+
+### 1. `PcsuiteMirror` 冲突取舍（不可被上游覆盖的 fork 定制）
+- [ ] `appcast.xml`：**保留 fork 自己的版本**（`git checkout --ours appcast.xml`）。绝不接受上游 `<item>`（指向 `PcsuiteMirror/PcsuiteMirror` Releases、用上游 EdDSA 密钥签名，混进来会干扰更新或验签失败）；`<link>` 与条目下载链接应保持 `imhjf/PcsuiteMirror`。平时条目只保留当前有效版本。
+- [ ] `project.yml`：`CURRENT_PROJECT_VERSION` **用 fork 的（`--ours`），绝不被上游更小 build 号覆盖**；`MARKETING_VERSION` 若被上游抬高，推 `main` 前检查 `.github/workflows/release.yml` 的触发条件（`MARKETING_VERSION` 变化或 `v*` tag 会触发 CI 发版；若 tag 已存在 CI 的 check 会拦截，确认符合预期再 push）。
+- [ ] `scripts/release.sh`：**保留 fork 的（`--ours`）**——固定证书签名（`PcsuiteMirror Local Sign`）、不公证、`--no-rust`、以及 `--overwrite` / 上传前预签名并校验 appcast / 同版本去重逻辑都在 fork 版里。上游版是 Developer ID + 公证脚本，直接采用会丢定制。若上游有真正新功能，单独 cherry-pick 进来并跑 `bash -n scripts/release.sh`。
+- [ ] `Config/Info.plist`：确认 `SUFeedURL` 仍是 `https://raw.githubusercontent.com/imhjf/PcsuiteMirror/main/appcast.xml`，`SUPublicEDKey` 仍是 fork 公钥（未被上游覆盖）。
+- [ ] `.github/workflows/release.yml` 与 `build-debug.yml`：**保留 fork 自己的发版/调试工作流**，不要被上游 workflow 覆盖。
+- [ ] Fork 特有功能文件不要被误删/回退：手机通知过滤（`Sources/PhoneNotificationFilter.swift`、去重器、黑名单预设）、断开会话自动锁屏、剪贴板开关与 `graceful_disconnect` 解耦（`teardownLocked()` 必须调 `graceful_disconnect()`，关剪贴板开关只能调 `disable_clipboard()`，Swift 侧不加默认整会话重连看门狗）。
+
+### 2. `pcsuite-rs` 冲突取舍（剪贴板核心）
+- [ ] 保留 fork 的 **`spawn_clipboard_supervisor` 恢复架构**（单实例协调、5s 防抖、15s/60s/5min 退避、Up 满 60s 重置预算、取消/死亡中断等待），不要退回上游的 `clip_handshake` + `self.tasks.push(tokio::spawn(...))` 旧结构。
+- [ ] 保留 fork 的 `ClipboardRuntime` 托管与 `disable_clipboard` / `graceful_disconnect` 分离语义，以及 PC→手机短文本优先走控制 WS `CLIPBOARD_TEXT` 的逻辑。
+- [ ] 上游的新修复（如 8903 vdfs `reset_phone_vdfs` 断连帧清理）**移植进 supervisor 的失败重试分支**（`RoundOutcome::Failed` 时、退避前执行，`vdfs_reset_host` 在非 USB 时传入），同时更新对应单测调用签名，最后 `cargo test --workspace` 全绿。
+
+### 3. 合并后收尾（最容易漏）
+- [ ] **更新 `pcsuite-rs` pin 的完整 SHA**：把 `.github/workflows/release.yml`、`build-debug.yml` 和 `AGENTS.md`（上一节 Rust fork pin）里的旧 SHA 统一替换成刚 push 的合并后 SHA（否则 CI `checkout` 旧 pin，悄悄丢掉本次同步的 Rust 改动）。顺序：**先 push `pcsuite-rs`，再改 pin 并 push `PcsuiteMirror`**。
+- [ ] 检查 `git status -sb` 两仓都与 `origin/main` 对齐、无遗留未推送的 release/appcast 半截提交。
+- [ ] 若本次同步后需要发版：优先 `./scripts/release.sh <新版本号>`；重发已有版本必须加 `--overwrite`，不要手动 `gh release upload --clobber` 而不更新 `appcast.xml`。推完 appcast 后 `raw.githubusercontent.com` 有约 5 分钟 CDN 缓存，验证更新时重启 App 再点“检查更新”。
