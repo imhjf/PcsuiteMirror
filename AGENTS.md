@@ -27,10 +27,10 @@ branch so far: `feat/phone-notification-filters`.
   `/Applications` 包是上游 Team ID `T8F5T6HKG8` 签名——必须手动安装一次新构建后，
   后续才能走 Sparkle 自动更新。
 - **GitHub Action 发版（方案 B，当前推荐）**：`.github/workflows/release.yml`（「Release (Sparkle)」）。
-  触发方式：① `main` 上 `MARKETING_VERSION` 发生变化（普通代码 push 不触发，忽略
+  触发方式（**已移除 `v*` tag push 自动触发**，防止本地 `release.sh` 推 tag 与 CI 双发撞车）：
+  ① `main` 上 `MARKETING_VERSION` 发生变化（普通代码 push 不触发，忽略
   `release:`/`appcast:` 开头提交，且 GITHUB_TOKEN 推送本身不会再触发 workflow）；
-  ② 推送 `v*` tag（tag 名去掉 `v` 作为版本号）；③ 手动 `workflow_dispatch`（可留空用当前
-  `MARKETING_VERSION`）。自动构建 Rust 核心和 Release 包 → ad-hoc 签名（未 Apple 公证）
+  ② 手动 `workflow_dispatch`（可留空用当前 `MARKETING_VERSION`）。自动构建 Rust 核心和 Release 包 → ad-hoc 签名（未 Apple 公证）
   → zip + DMG → 构建号 `CURRENT_PROJECT_VERSION` 自动 +1 → 推回 `main`、打/用 tag、发
   GitHub Release 到 `imhjf/PcsuiteMirror` → 用 Secret 私钥 `sign_update --ed-key-file -`
   签名并更新 `appcast.xml`。发版前请确保本地/远端 `project.yml` 的 `MARKETING_VERSION`
@@ -45,8 +45,10 @@ branch so far: `feat/phone-notification-filters`.
   `SIGN_CERT_P12` / `SIGN_CERT_P12_PASSWORD` 导入（自签根证书 CA:TRUE 的 P12 导入后可能不被
   `security find-identity` 配对，推荐 Keychain Access 直接建或用 CA:FALSE + codeSigning 的 P12）。
   跨机发版务必共用**同一个**证书，TCC 权限才跨版本继承。
-  必须在 `main` 分支、干净工作区上跑；`--dry-run` 只本地打包并还原 `project.yml`，不推送；`--no-rust`
-  跳过 Rust 编译（用已编好的 `target/release/libpcsuite_ffi.a`）。
+  必须在 `main` 分支、干净工作区上跑；`--dry-run` 只本地打包并还原 `project.yml`（用事前快照还原，
+  不会冲掉原有本地改动），不推送；`--no-rust` 跳过 Rust 编译。资产文件名带构建号
+  （`PcsuiteMirror-<ver>-b<build>.zip`）保证下载 URL 不可变，重发不会覆盖旧 feed 仍引用的 zip；
+  发版前会用 CryptoKit 核对私钥派生公钥 == `SUPublicEDKey`。重发已有 tag/release 加 `--overwrite`。
 
 ## 通知过滤功能（feat/phone-notification-filters）
 
@@ -67,7 +69,7 @@ branch so far: `feat/phone-notification-filters`.
 - **Rust 依赖来源与 pin**：本仓库 `project.yml` 通过 `$(PROJECT_DIR)/../pcsuite-rs` 链接本地 Rust
   静态库与生成桥接。剪贴板修复在 fork `https://github.com/imhjf/pcsuite-rs` 分支
   `main` 上，当前已验证 commit 完整 SHA 为
-  `88e319d60d311b7d5e3fb32325d9e53d8178d8a7`。`.github/workflows/release.yml` 和
+  `61dd677fca10285ab6cb3e9edf1252e412996453`。`.github/workflows/release.yml` 和
   `build-debug.yml` 均 clone `imhjf/pcsuite-rs` 并在 `build-macos.sh` 前 `checkout` 该 SHA。
   本地编译 `../pcsuite-rs` 时也请切到该分支/commit，并确保 `cargo`/`rustc` 在 `PATH`
   （如 `/opt/homebrew/bin`）。修改 Rust 后需在 Rust 仓库跑 `cargo build -p pcsuite-ffi`
@@ -96,7 +98,7 @@ branch so far: `feat/phone-notification-filters`.
 
 ### 1. `PcsuiteMirror` 冲突取舍（不可被上游覆盖的 fork 定制）
 - [ ] `appcast.xml`：冲突时以 `--ours` 为底，但**不能止于 `--ours`**——合并后（包括无冲突自动合并的情况）必须检查**所有** `<enclosure url=...>` 都指向 `imhjf/PcsuiteMirror`、签名都是 fork 私钥签的，`<link>` 指向 fork。上游 `<item>` 绝不能留在 feed 里（指向 `PcsuiteMirror/PcsuiteMirror` Releases、用上游密钥签名）。注意 `release.sh` 只会替换同版本条目，不会自动清理历史旧版本，需要清理时手动维护。
-- [ ] `project.yml`：**按字段合并，不要整文件取 `--ours`**（否则会丢上游新增的依赖、链接参数、资源和构建配置）。仅保留 fork 的 `CURRENT_PROJECT_VERSION`（纯整数，不取上游更小的 build 号）；`MARKETING_VERSION` 若被抬高需先核对 `.github/workflows/release.yml` 触发规则（见下方“发布入口”）。
+- [ ] `project.yml`：**按字段合并，不要整文件取 `--ours`**（否则会丢上游新增的依赖、链接参数、资源和构建配置）。仅保留 fork 的 `CURRENT_PROJECT_VERSION`（纯整数，不取上游更小的 build 号）；`MARKETING_VERSION` 若被抬高需先核对 `.github/workflows/release.yml` 触发规则（CI 会在 `main` 的 `MARKETING_VERSION` 变化且非 `release:`/`appcast:` 提交前缀时触发发版，若远端 tag 已存在会报错）。
 - [ ] `scripts/release.sh`：以 fork 版为基线，用 `git diff $(git merge-base HEAD upstream/main)..upstream/main -- scripts/release.sh scripts/insert_appcast_item.py` 审查上游增量再逐段决定是否合入；重点核对 `insert_appcast_item.py` 的 marker 和参数个数/顺序兼容性。不要整文件替换成上游的 Developer ID 公证版；合并后除 `bash -n` 外，要验证 `--dry-run`、签名私钥格式和 appcast 去重逻辑。
 - [ ] `Config/Info.plist`：确认 `SUFeedURL` 是 fork 的 raw 地址，`SUPublicEDKey` 是 fork 公钥；并核对它与发版用私钥派生出的公钥一致（签名自验通过 ≠ 客户端能验签）。
 - [ ] `.github/workflows/release.yml` 与 `build-debug.yml`：保留 fork 自己的发版/调试工作流，不要被上游 workflow 覆盖。同时留意 `release.yml` 用的 `macos-13` runner 和签名方式（CI 是 ad-hoc/CI 签名，与本地固定证书签名不同，两者产物不要混着发）。
@@ -106,7 +108,7 @@ branch so far: `feat/phone-notification-filters`.
 ### 2. `pcsuite-rs` 冲突取舍与 Rust 特有文件
 - [ ] 保留 fork 的 **`spawn_clipboard_supervisor` 恢复架构**（单实例协调、5s 防抖、15s/60s/5min 退避、Up 满 60s 重置预算、取消/死亡中断等待）和 `ClipboardRuntime` 托管，不要退回上游的 `clip_handshake` + `self.tasks.push` 旧结构；保留 PC→手机短文本优先走控制 WS 的路径。
 - [ ] `disable_clipboard` vs `graceful_disconnect` 语义保持分离；关剪贴板不发送整会话 `"close"`，整会话下线由 `teardownLocked()` 走 `graceful_disconnect()`。
-- [ ] 上游修复（如 8903 vdfs 断连帧）移植进 supervisor 时，**只针对“握手成功但 8904 回连超时且仍未 Up”触发**，不要无差别对所有 `Failed` 都发 8903 断连帧；调用期间要能响应 Up/dead/cancel 竞争并带整体超时。非 USB 才传 `vdfs_reset_host`，USB 不触发。
+- [ ] 上游修复（如 8903 vdfs 断连帧）移植进 supervisor 时，保持现有 `RoundOutcome::RelayTimeout` 区分：**只对“握手成功但 8904 回连超时且仍未 Up”触发 8903**（`RoundOutcome::Failed` 无回复不触发），且 reset 期间能响应 Up/dead/cancel 并带 5s 整体超时；非 USB 才传 `vdfs_reset_host`。同时检查 `run_8904_conn` 的 writer `JoinHandle` 不被二次 `await`（writer 先退出已消费结果，`writer_reaped` 防重复 poll panic）。
 - [ ] `Cargo.toml` / `Cargo.lock` 冲突解决后检查关键依赖特性不丢（如测试用的 `socket2`、Tokio `test-util`），运行 `cargo test --workspace --locked` 验证。
 - [ ] **FFI 桥接产物**：若 Rust FFI 签名有变化，在 `pcsuite-rs` 跑 `cargo build -p pcsuite-ffi --locked`，按 `crates/pcsuite-ffi/build.rs` 重新生成并审查**全部被 git 跟踪的** `crates/pcsuite-ffi/generated/` 下 `.swift` / `.h` 变更，随 Rust 分支提交并 push；绝不要手工拼接冲突后的生成文件。
 
@@ -117,7 +119,7 @@ branch so far: `feat/phone-notification-filters`.
 - [ ] Swift 回归覆盖：通知正文含 Tab、超长 ID 与 2 秒去重窗口、Mac 同名应用误判（如 Google Photos 包名尾段 `photos` 撞上 Apple Photos）、黑名单持久化、手动断开 vs 掉线触发的自动锁屏与活跃保护、重连取消锁屏、连接中切换剪贴板开关与收发方向。
 
 ### 4. 发布一致性与收尾防漏
-- [ ] **明确唯一发布入口，防止本地与 CI 双发撞车**：`.github/workflows/release.yml` 在收到 `v*` tag push 时**无条件触发发版且跳过已有 tag 检查**（仅 push 到 main 且 `MARKETING_VERSION` 变化且非 `release:`/`appcast:` 前缀时才检查 tag 是否存在）。因此本地跑 `release.sh` 推 `v*` tag 会同时触发 CI 再发一次版。同步上游或改发布流程时先确认当前选定唯一入口，必要时临时禁用 CI 自动 tag 触发，或明确只用 CI 手动 `workflow_dispatch`。
+- [ ] **保持本地/CI 发布入口互不撞车**：`release.yml` 已移除 `v*` tag push 自动触发（本地 `release.sh` 会自己推 tag 并发 Release，避免 CI 并发重发）。同步上游时不要把 tag push 触发加回来；CI 发版仅用 `workflow_dispatch` 或 `main` 的 `MARKETING_VERSION` 变更。
 - [ ] 发版前核对：两仓 HEAD 与 CI/文档中的 pin 一致、`main` 与远端同步；发版后核对远端 zip 的实际字节数、Ed25519 签名、`appcast.xml` 的 `<sparkle:version>`、tag 指向、包内 App 的真实 `CFBundleVersion` 五者一致，并确认 `appcast.xml` 只有一条对应新版本的 `<item>`。
-- [ ] 重发已有版本不要手动 `gh release upload --clobber` 后不更新 `appcast.xml`；使用 `./scripts/release.sh <版本> --overwrite` 时也要知道 `--clobber` 覆盖同名 URL 期间若中途失败，旧 feed 会指向新 zip——上传/发版中断后必须立刻用 `shasum`/`stat`/`sign_update --verify` 核对线上 zip 与 feed 的 `length`、`sparkle:edSignature` 是否配对，不匹配就重新发布恢复一致。
+- [ ] 重发已有版本用 `./scripts/release.sh <版本> --overwrite`（脚本会生成带新 build 号的不可变资产名，先传新资产再发布 appcast，中途失败不会弄坏旧 feed 引用的旧 zip）。仍禁止手动 `gh release upload --clobber` 覆盖同名资产而不更新 appcast；若历史同名 URL 被动过，必须核对远端 zip `length`/签名与 feed 的 `sparkle:edSignature` 配对。
 - [ ] 推完 appcast 后 `raw.githubusercontent.com` 有约 5 分钟 CDN 缓存（可看响应头 `x-cache` 是否为 MISS 判断是否回源），验证更新时重启 App 再点“检查更新”。

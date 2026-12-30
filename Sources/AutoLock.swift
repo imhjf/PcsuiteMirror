@@ -65,6 +65,8 @@ final class AutoLockController: ObservableObject {
 
     private let defaults = UserDefaults.standard
     private var isConnected = false
+    private var manualArmOnDisconnect = false
+    private var bypassActivityCheckForArm = false
     private var pendingWorkItem: DispatchWorkItem?
     private var generation = 0
     private var cancellables = Set<AnyCancellable>()
@@ -90,7 +92,14 @@ final class AutoLockController: ObservableObject {
                 self.isConnected = connected
                 // Only a restored session cancels an armed lock; intermediate
                 // reconnecting/disconnected states must leave it running.
-                if connected { self.cancelPending() }
+                if connected {
+                    self.cancelPending()
+                } else if self.manualArmOnDisconnect {
+                    // Arm manual lock only AFTER session is actually disconnected,
+                    // so the fire-time !isConnected check holds even for delay=0.
+                    self.manualArmOnDisconnect = false
+                    self.armIfAllowed(for: .macManual)
+                }
             }
             .store(in: &cancellables)
 
@@ -115,12 +124,20 @@ final class AutoLockController: ObservableObject {
     /// Hook for `AppModel.disconnect()` before teardown; `wasConnected` guards
     /// against arming when nothing was connected.
     func macManualDisconnect(wasConnected: Bool) {
-        guard wasConnected else { return }
-        armIfAllowed(for: .macManual)
+        guard wasConnected, storedEnabled else { return }
+        // Only trigger .all includes manual disconnect (armIfAllowed re-checks too).
+        guard trigger == .all else { return }
+        pendingManualArmSet()
+    }
+
+    private func pendingManualArmSet() {
+        cancelPending()
+        manualArmOnDisconnect = true
     }
 
     /// Cancel a pending countdown (menu cancel button or programmatic reset).
     func cancelPending() {
+        manualArmOnDisconnect = false
         generation &+= 1
         pendingWorkItem?.cancel()
         pendingWorkItem = nil
@@ -173,6 +190,7 @@ final class AutoLockController: ObservableObject {
             break
         }
         cancelPending()
+        bypassActivityCheckForArm = (event == .macManual)
         let gen = generation
         let delay = TimeInterval(delaySeconds)
         deadline = Date().addingTimeInterval(delay)
@@ -200,8 +218,10 @@ final class AutoLockController: ObservableObject {
             log("auto-lock skipped: session reconnected")
             return
         }
+        // For a manual disconnect the user just clicked the action themselves;
+        // skipping because they touched the keyboard would make 0/15/30s useless.
         let idleFor = MacUserActivity.secondsSinceDeliberateInput()
-        if idleFor < Self.userActiveWindow {
+        if !bypassActivityCheckForArm, idleFor < Self.userActiveWindow {
             log("auto-lock skipped: user active on Mac (\(Int(idleFor))s ago)")
             return
         }

@@ -1,11 +1,12 @@
 name: Release (Sparkle)
 
+# Tag pushes no longer auto-trigger release: local scripts/release.sh pushes tags
+# itself and would race CI's concurrent tag release. Use workflow_dispatch or a
+# MARKETING_VERSION bump on main to run CI releases.
 on:
   push:
     branches:
       - "main"
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       version:
@@ -100,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone https://github.com/imhjf/pcsuite-rs "${{ github.workspace }}/../pcsuite-rs"
-          git -C "${{ github.workspace }}/../pcsuite-rs" checkout 88e319d60d311b7d5e3fb32325d9e53d8178d8a7
+          git -C "${{ github.workspace }}/../pcsuite-rs" checkout 61dd677fca10285ab6cb3e9edf1252e412996453
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable

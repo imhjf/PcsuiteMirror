@@ -88,11 +88,17 @@ usage() {
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] \
     || { echo "ERROR: version must be X.Y.Z or X.Y.Z.W (got '$VERSION')" >&2; exit 1; }
 
+current_short=$(grep -E 'MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+current_build=$(grep -E 'CURRENT_PROJECT_VERSION:' project.yml | head -1 | sed -E 's/.*"([0-9]+)".*/\1/')
+next_build=$((current_build + 1))
+
 TAG="v${VERSION}"
 TITLE="v${VERSION}"
 DIST_DIR="dist/${TAG}"
-ZIP_ASSET="${PRODUCT}-${VERSION}.zip"
-DMG_ASSET="${PRODUCT}-${VERSION}.dmg"
+# Include build number in asset names so re-publishing never overwrites a zip
+# that an already-published appcast item still points to (immutable download URL).
+ZIP_ASSET="${PRODUCT}-${VERSION}-b${next_build}.zip"
+DMG_ASSET="${PRODUCT}-${VERSION}-b${next_build}.dmg"
 ZIP="${DIST_DIR}/${ZIP_ASSET}"
 DMG="${DIST_DIR}/${DMG_ASSET}"
 APP="${DIST_DIR}/${PRODUCT}.app"
@@ -168,16 +174,42 @@ PRIVATE_KEY="$(resolve_private_key)" || exit 1
 [[ -n "$PRIVATE_KEY" ]] || { echo "ERROR: Sparkle private key is empty" >&2; exit 1; }
 # sign_update only accepts a 32-byte seed (or 96-byte legacy blob); local key files
 # are often 64 bytes (seed || publicKey), so normalize to the 32-byte seed here.
-PRIVATE_KEY="$(python3 - "$PRIVATE_KEY" <<'PYKEY'
+PRIVATE_KEY="$(printf '%s' "$PRIVATE_KEY" | python3 -c '
 import sys, base64
-raw = base64.b64decode(sys.argv[1].strip())
+raw = base64.b64decode(sys.stdin.read().strip())
 if len(raw) == 64:
     raw = raw[:32]
 if len(raw) != 32:
-    sys.exit("ERROR: Sparkle private key must decode to 32 or 64 bytes (seed)")
+    sys.exit("ERROR: Sparkle private key must decode to 32 (seed) or 64 (seed+pub) bytes")
 print(base64.b64encode(raw).decode())
-PYKEY
-)" || exit 1
+')" || exit 1
+
+# Derive the public key with CryptoKit and require it to match SUPublicEDKey:
+# sign_update --verify only proves signature/private-key self-consistency, not
+# that the installed app can verify the feed.
+PUB_CHECK_DIR="$(mktemp -d)"
+PUB_CHECK_SWIFT="$PUB_CHECK_DIR/pubcheck.swift"
+cat > "$PUB_CHECK_SWIFT" <<'SWIFT'
+import Foundation
+import CryptoKit
+let args = CommandLine.arguments
+let seed = Data(base64Encoded: args[1])!
+let expected = args[2]
+do {
+    let priv = try Curve25519.Signing.PrivateKey(rawRepresentation: seed)
+    let derived = priv.publicKey.rawRepresentation.base64EncodedString()
+    if derived != expected {
+        FileHandle.standardError.write("ERROR: private key derives SUPublicEDKey \(derived), but Info.plist has \(expected)\n".data(using: .utf8)!)
+        exit(1)
+    }
+    print("    Sparkle public key verified: \(derived)")
+} catch {
+    FileHandle.standardError.write("ERROR: invalid 32-byte Ed25519 seed: \(error)\n".data(using: .utf8)!)
+    exit(1)
+}
+SWIFT
+swift "$PUB_CHECK_SWIFT" "$PRIVATE_KEY" "$ED_PUBKEY" || { rm -rf "$PUB_CHECK_DIR"; exit 1; }
+rm -rf "$PUB_CHECK_DIR"
 
 if [[ -n "$NOTES_FILE" ]]; then
     [[ -f "$NOTES_FILE" ]] || { echo "ERROR: --notes-file not found: $NOTES_FILE" >&2; exit 1; }
@@ -223,20 +255,39 @@ if [[ "$BUILD_RUST" == "true" ]]; then
 fi
 
 # ── Bump version in project.yml ─────────────────────────────────────
-current_short=$(grep -E 'MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
-current_build=$(grep -E 'CURRENT_PROJECT_VERSION:' project.yml | head -1 | sed -E 's/.*"([0-9]+)".*/\1/')
-next_build=$((current_build + 1))
 
 echo "==> Version bump ${current_short} (build ${current_build}) → ${VERSION} (build ${next_build})"
 sed -i.bak -E "s/(MARKETING_VERSION: )\"[^\"]+\"/\\1\"${VERSION}\"/" project.yml
 sed -i.bak -E "s/(CURRENT_PROJECT_VERSION: )\"[^\"]+\"/\\1\"${next_build}\"/" project.yml
 rm -f project.yml.bak
 
+# Snapshot-based revert (NOT `git checkout -- project.yml`) so a --dry-run on a
+# tree that already had local edits to project.yml cannot discard user changes.
+PROJECT_YML_SNAPSHOT="$(mktemp)"
+cp project.yml "$PROJECT_YML_SNAPSHOT"
+BUMP_COMMITTED=false
 revert_bump() {
-    git checkout -- project.yml 2>/dev/null || true
+    if [[ -n "${PROJECT_YML_SNAPSHOT:-}" && -f "$PROJECT_YML_SNAPSHOT" ]]; then
+        cp "$PROJECT_YML_SNAPSHOT" project.yml
+        rm -f "$PROJECT_YML_SNAPSHOT"
+        PROJECT_YML_SNAPSHOT=""
+    fi
     xcodegen >/dev/null 2>&1 || true
 }
-trap 'echo "ERROR: release aborted; reverting project.yml." >&2; revert_bump' ERR
+NOTES_MD_FILE=""
+APPCAST_STAGED=""
+on_exit() {
+    local rc=$?
+    trap - EXIT INT TERM
+    if [[ "${BUMP_COMMITTED:-false}" != "true" && -n "${PROJECT_YML_SNAPSHOT:-}" && -f "$PROJECT_YML_SNAPSHOT" ]]; then
+        echo "==> Release did not commit; restoring original project.yml snapshot." >&2
+        revert_bump
+    fi
+    rm -f "${NOTES_MD_FILE:-}" "${APPCAST_STAGED:-}" "${PROJECT_YML_SNAPSHOT:-}" 2>/dev/null || true
+    exit "$rc"
+}
+trap on_exit EXIT
+trap 'exit 130' INT TERM
 
 xcodegen >/dev/null
 
@@ -289,8 +340,6 @@ ditto "$APP" "${DMG_STAGE}/${PRODUCT}.app"
 ln -s /Applications "${DMG_STAGE}/Applications"
 hdiutil create -volname "${PRODUCT} ${VERSION}" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG" >/dev/null
 rm -rf "$DMG_STAGE"
-trap - ERR
-
 # ── Sign zip with EdDSA + pre-build/validate appcast BEFORE touching GitHub ──
 echo "==> Signing ${ZIP_ASSET} with fork Sparkle EdDSA key"
 SIGN_LINE="$(printf '%s\n' "$PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - "$ZIP")"
@@ -309,7 +358,6 @@ DOWNLOAD_URL="https://github.com/${GH_REPO}/releases/download/${TAG}/${ZIP_ASSET
 RELEASE_LINK="https://github.com/${GH_REPO}/releases/tag/${TAG}"
 
 NOTES_MD_FILE="$(mktemp)"
-trap 'rm -f "$NOTES_MD_FILE" "${APPCAST_STAGED:-/nonexistent}"' EXIT
 if [[ -n "$NOTES_FILE" ]]; then
     cat "$NOTES_FILE" > "$NOTES_MD_FILE"
 else
@@ -353,6 +401,7 @@ fi
 echo "==> Committing version bump and pushing main"
 git add project.yml
 git commit -m "release: ${VERSION} (build ${next_build})"
+BUMP_COMMITTED=true
 git pull --rebase origin main
 git push origin HEAD:main
 
@@ -368,7 +417,13 @@ else
 fi
 
 if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
-    echo "==> GitHub release ${TAG} exists — uploading assets with --clobber"
+    if [[ "$OVERWRITE" != "true" ]]; then
+        echo "ERROR: GitHub release ${TAG} appeared while building; refusing to overwrite without --overwrite." >&2
+        exit 1
+    fi
+    # Assets carry a fresh build number in their filename, so overwriting them
+    # cannot invalidate an already-published appcast item pointing to old files.
+    echo "==> GitHub release ${TAG} exists — uploading new build assets with --clobber"
     gh release upload "$TAG" --repo "$GH_REPO" --clobber "$ZIP" "$DMG"
     if [[ -n "$NOTES_FILE" ]]; then
         gh release edit "$TAG" --repo "$GH_REPO" --notes-file "$NOTES_FILE"

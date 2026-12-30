@@ -209,10 +209,6 @@ struct PhoneNotificationDeduplicator {
 }
 
 enum DesktopAppStatus {
-    private static let ignoredPackageTokens: Set<String> = [
-        "android", "client", "mobile", "phone", "app", "apps"
-    ]
-
     static func isRunning(appKey: String?, appName: String?) -> Bool {
         let rule = PhoneNotificationFilter.desktopRule(forAppKey: appKey)
         for bundleId in rule?.bundleIdentifiers ?? [] {
@@ -235,18 +231,15 @@ enum DesktopAppStatus {
             let n = normalize(String(appKey.dropFirst("name:".count)))
             if n.count >= 2 { names.insert(n) }
         }
-        let pkgToken = packageName.split(separator: ".").last.map(String.init)?.lowercased() ?? ""
-        let checkPkgToken = pkgToken.count >= 4 && !ignoredPackageTokens.contains(pkgToken)
-
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && !app.isTerminated {
             if let name = app.localizedName.map(normalize), names.contains(name) {
                 return true
             }
             guard let bundleId = app.bundleIdentifier?.lowercased() else { continue }
             if !packageName.isEmpty && bundleId == packageName.lowercased() { return true }
-            if checkPkgToken, bundleId.split(separator: ".").last == Substring(pkgToken) {
-                return true
-            }
+            // Do NOT match by bare last package segment (e.g. `...photos` vs Apple
+            // `com.apple.Photos`): cross-platform last tokens false-match unrelated
+            // Mac apps. Known Android apps come via preset bundleIdentifiers/aliases.
         }
         return false
     }
