@@ -418,6 +418,7 @@
 "Copied ✓" = "Copied ✓";
 
 "Call Relay" = "Call Relay";
+"Hide call card" = "Hide call card";
 "Enable call relay (experimental)" = "Enable call relay (experimental)";
 "Show Call Card" = "Show Call Card";
 "Off" = "Off";
@@ -428,6 +429,7 @@
 "Armed — listening on 10380 for calls" = "Armed — listening on 10380 for calls";
 "Session-only and off by default. Listens for TELECOM_INFO / forward_telecom_message on the shared 10380 channel and opens :10381 only during a call window. Answer / hang up / mute and two-way computer audio (44.1 kHz AAC-LC) follow the official protocol. macOS will ask for microphone access the first time; allow it in System Settings so callers can hear you." = "Session-only and off by default. Listens for TELECOM_INFO / forward_telecom_message on the shared 10380 channel and opens :10381 only during a call window. Answer / hang up / mute and two-way computer audio (44.1 kHz AAC-LC) follow the official protocol. macOS will ask for microphone access the first time; allow it in System Settings so callers can hear you.";
 "Incoming call ringing" = "Incoming call ringing";
+"Call state %d" = "Call state %d";
 "Call relay standby" = "Call relay standby";
 "Control connected" = "Control connected";
 "Control not connected" = "Control not connected";
