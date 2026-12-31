@@ -9,6 +9,39 @@
     <language>en</language>
     <!-- BEGIN-ITEMS (release.sh inserts new entries here, newest first) -->
     <item>
+      <title>v0.2.1.4</title>
+      <pubDate>Thu, 31 Dec 2026 02:32:36 +0000</pubDate>
+      <sparkle:version>26</sparkle:version>
+      <sparkle:shortVersionString>0.2.1.4</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+<h3>PcsuiteMirror 0.2.1.4（实验通话接力 MVP）</h3>
+<p>本版本包含面向 fork 自研实验的<strong>通话接力（telephone_handoff / 连接中心「电话接力」）最小双向通话闭环</strong>，以及一个已提交的自动锁定行为修正。</p>
+<h4>通话接力（默认关闭，仅当前连接有效）</h4>
+<ul>
+<li>在「设置 → 通用 → 通话接力」打开「启用通话接力（实验）」，默认不开启、不持久化，断开后自动关闭。</li>
+<li>复用常驻的 10380 共享控制通道监听 <code>TELECOM_INFO</code> 与 <code>forward_telecom_message</code>（不另开第二条 10380 控制连接），仅在通话窗口内按需连接 <code>10381</code> 的 <code>/telephone_handoff/control</code>、<code>/telephone_handoff/input</code>、<code>/telephone_handoff/output</code> 三条 WSS。</li>
+<li>10381 握手严格按官方只带子协议 <code>v1.hc.vivo.com.cn,&lt;token&gt;</code>；心跳每约 4 秒发送官方格式 <code>ping_&lt;秒级时间戳&gt;</code>（<code>action:7, id:6</code>），收到含 <code>ping</code> 子串的回包只续命不弹业务事件。</li>
+<li>非激活悬浮通话卡片自动弹出（也可手动「显示通话卡片」）：</li>
+</ul>
+<p>  - <strong>接听</strong>（<code>id:2</code>，首次会请求麦克风权限）、<strong>拒接/挂断</strong>（按是否已进入通话计时自动发 <code>id:1</code> 或 <code>id:3</code>）、<strong>闭麦/取消闭麦</strong>（<code>id:4</code>，闭麦时本地同时停发麦克风上行帧）。</p>
+<p>  - <strong>双向语音</strong>：下行收 <code>/output</code> 的 44.1 kHz AAC-LC ADTS 帧解码播放（复用投屏播放链路）；上行采集 Mac 麦克风编码为 44.1 kHz 双声道 AAC-LC ADTS 经 <code>/input</code> 发送。</p>
+<p>  - 「音频切到电脑 / 音频切回手机」按钮对应手动启停音频流（<code>id:13</code>/<code>id:19</code>/<code>id:14</code> 信令自动触发之外的手动兜底）。</p>
+<p>  - 收到 <code>id:14</code> 且状态为 <code>7</code> 或 <code>10</code> 时按官方逻辑清理音频并在约 3 秒后关闭控制 WSS，不自动重连（10381 本身随通话结束关闭）。</p>
+<ul>
+<li>已在 <code>Info.plist</code> 补齐 <code>NSMicrophoneUsageDescription</code>。<strong>首次开启电脑音频时 macOS 会弹麦克风授权，请允许</strong>（若误点拒绝，卡片上会提供跳转系统设置的入口）。</li>
+</ul>
+<h4>注意事项</h4>
+<ul>
+<li>TLS 目前与主控制/投屏链路一致使用内网自签证书不校验（NoVerify），证书指纹 pin 留待后续加固。</li>
+<li>通话卡片出于隐私不展示号码与联系人姓名；诊断探针仍然保留在通话接力诊断区，供继续抓事件核对。</li>
+<li>顺带包含此前本地提交的自动锁定活动窗口修正（<code>d7c8cd0</code>）。</li>
+</ul>
+<p><a href="https://github.com/imhjf/PcsuiteMirror/releases/tag/v0.2.1.4">View full release on GitHub →</a></p>
+      ]]></description>
+      <enclosure url="https://github.com/imhjf/PcsuiteMirror/releases/download/v0.2.1.4/PcsuiteMirror-0.2.1.4-b26.zip" length="5980078" type="application/octet-stream" sparkle:edSignature="V0yT3sHN+wIPNBC6czrYIRLOOOWj+wknihRRMAzX4NfTc+IW0QiRp7pcR5jolsQifFagWlCGqX3EhaHoRoLUBw==" />
+    </item>
+    <item>
       <title>v0.2.1.3</title>
       <pubDate>Wed, 30 Dec 2026 08:52:05 +0000</pubDate>
       <sparkle:version>25</sparkle:version>
