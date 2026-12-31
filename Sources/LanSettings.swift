@@ -301,6 +301,8 @@ struct GeneralTab: View {
             }
 
             AutoLockSettingsSection(autoLock: model.autoLock)
+
+            Section {
                 HStack {
                     TextField(L("Receive folder"), text: $receiveFolder)
                         .onChange(of: receiveFolder) { Store.fileSaveDir = $0 }
