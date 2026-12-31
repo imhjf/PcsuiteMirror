@@ -14,15 +14,16 @@ final class CallMicCapture {
     }
 
     static func requestMicPermission(_ done: @escaping (Bool) -> Void) {
-        switch AVCaptureDevice.authorizationStatus(for: .audio) {
-        case .authorized:
-            DispatchQueue.main.async { done(true) }
-        case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .audio) { ok in
-                DispatchQueue.main.async { done(ok) }
-            }
-        default:
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .restricted {
             DispatchQueue.main.async { done(false) }
+            return
+        }
+        // Hand straight to TCC: do NOT pre-filter on authorizationStatus. Some
+        // macOS releases report .denied for apps never registered in TCC yet,
+        // which would otherwise short-circuit requestAccess and never prompt
+        // (nor add the app to the System Settings microphone list).
+        AVCaptureDevice.requestAccess(for: .audio) { ok in
+            DispatchQueue.main.async { done(ok) }
         }
     }
 

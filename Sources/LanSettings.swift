@@ -192,6 +192,17 @@ struct GeneralTab: View {
                 Toggle(L("Enable call relay (experimental)"), isOn: $model.callRelayEnabled)
                     .disabled(!model.isConnected)
                 HStack {
+                    Text(L("Microphone permission"))
+                        .font(.caption)
+                    Text(model.callRelayMicAuthorized ? L("Granted") : L("Not granted"))
+                        .font(.caption)
+                        .foregroundStyle(model.callRelayMicAuthorized ? Color.green : Color.orange)
+                    Button(L("Request Mic Access")) { model.requestCallRelayMicPermission() }
+                        .font(.caption)
+                        .disabled(!model.isConnected)
+                }
+                .onAppear { model.refreshCallRelayMicAuth() }
+                HStack {
                     Button(L("Show Call Card")) { model.showCallRelayWindow() }
                         .disabled(!model.callRelayEnabled)
                     Text(model.callRelaySettingsStatus)

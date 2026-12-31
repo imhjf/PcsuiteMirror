@@ -111,6 +111,9 @@ final class AppModel: ObservableObject {
     // mic capture (Swift AAC-LC ADTS encoder) + MirrorAudioPlayer (downlink).
     @Published var callRelayEnabled: Bool = false {
         didSet {
+            if callRelayEnabled && !callRelayMicAuthorized {
+                requestCallRelayMicPermission()
+            }
             if !callRelayEnabled {
                 stopCallMic()
                 CallRelayWindowController.shared.hide()
@@ -127,6 +130,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var callRelayRxFrames = 0
     @Published private(set) var callRelayMicFrames = 0
     private var callMic: CallMicCapture?
+    @Published private(set) var callRelayMicAuthorized: Bool = CallMicCapture.isMicAuthorized()
     // Which of this Mac's own banners to show (see `Notifier`). Read at the moment
     // an event lands, so a change applies to the next one straight away.
     @Published var notifyOnConnect: Bool { didSet { Store.notifyOnConnect = notifyOnConnect } }
@@ -2450,6 +2454,18 @@ extension AppModel {
         case "ended": return L("Call ended")
         default:
             return callRelayWssConnecting ? L("Connecting control…") : L("Armed — listening on 10380 for calls")
+        }
+    }
+
+    func refreshCallRelayMicAuth() {
+        callRelayMicAuthorized = CallMicCapture.isMicAuthorized()
+    }
+
+    func requestCallRelayMicPermission() {
+        CallMicCapture.requestMicPermission { [weak self] ok in
+            guard let self else { return }
+            self.callRelayMicAuthorized = ok
+            if ok, self.callRelayAudioActive { self.startCallMic() }
         }
     }
 

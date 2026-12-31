@@ -445,3 +445,7 @@
 "Audio → Mac" = "Audio → Mac";
 "Microphone permission not granted yet — voice from Mac won't be sent." = "Microphone permission not granted yet — voice from Mac won't be sent.";
 "Open Settings" = "Open Settings";
+"Microphone permission" = "Microphone permission";
+"Granted" = "Granted";
+"Not granted" = "Not granted";
+"Request Mic Access" = "Request Mic Access";

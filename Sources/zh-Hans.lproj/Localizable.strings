@@ -470,3 +470,7 @@
 "Audio → Mac" = "音频切到电脑";
 "Microphone permission not granted yet — voice from Mac won't be sent." = "尚未授予麦克风权限，Mac 端不会发送声音。";
 "Open Settings" = "打开设置";
+"Microphone permission" = "麦克风权限";
+"Granted" = "已授权";
+"Not granted" = "未授权";
+"Request Mic Access" = "申请麦克风权限";
