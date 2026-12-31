@@ -81,6 +81,7 @@ final class SessionController {
     var onNotification: ((PhoneNotification) -> Void)?
     /// Sanitized line from the experimental call-relay probe (delivered on main queue).
     var onCallProbeLine: ((String) -> Void)?
+    var onCallRelayEvent: ((String) -> Void)?
     /// An event from the phone's backup app, as the core's JSON object (see
     /// `pcsuite_core::backup::start`). Delivered on the main queue; USB sessions only.
     var onBackupEvent: (([String: Any]) -> Void)?
@@ -147,6 +148,9 @@ final class SessionController {
     private var verifyDone: DispatchSemaphore?
     private var notifyDone: DispatchSemaphore?
     private var callProbeDone: DispatchSemaphore?
+    private var callRelayDone: DispatchSemaphore?
+    private var callAudioDone: DispatchSemaphore?
+    private var callPlayer: MirrorAudioPlayer?
     private var backupDone: DispatchSemaphore?
     private var centerDone: DispatchSemaphore?
     private var fileTransDone: DispatchSemaphore?
@@ -445,6 +449,15 @@ final class SessionController {
             done.wait()                 // block until the call-probe thread exits
             callProbeDone = nil
         }
+        if callRelayDone != nil || callAudioDone != nil {
+            session?.stop_call_relay()
+            callRelayDone?.wait()
+            callRelayDone = nil
+            callAudioDone?.wait()       // also unblocked by stop_call_relay (~300ms)
+            callAudioDone = nil
+        }
+        callPlayer?.stop()
+        callPlayer = nil
         if let s = session, let done = backupDone {
             s.stop_backup()             // also closes the backup channel
             done.wait()                 // block until the backup thread exits
@@ -553,6 +566,75 @@ final class SessionController {
         }
         t.name = "call-probe-loop"
         t.start()
+    }
+
+    // MARK: - Call relay (full-duplex MVP, session-scoped, default off)
+
+    /// Start/stop call-relay WSS tasks on the live session. Never persisted.
+    func setCallRelay(enabled: Bool, port: Int = 10381) {
+        queue.async { [self] in
+            if enabled {
+                guard let s = session else { return }
+                guard callRelayDone == nil else { return }
+                let player = MirrorAudioPlayer()
+                callPlayer = player
+                s.enable_call_relay(Int64(port))
+                startCallRelayLoops(s, player: player)
+            } else {
+                if let s = session, (callRelayDone != nil || callAudioDone != nil) {
+                    s.stop_call_relay()
+                }
+                if let done = callRelayDone {
+                    done.wait()
+                    callRelayDone = nil
+                }
+                if let done = callAudioDone {
+                    done.wait()
+                    callAudioDone = nil
+                }
+                callPlayer?.stop()
+                callPlayer = nil
+            }
+        }
+    }
+
+    private func startCallRelayLoops(_ s: PcSession, player: MirrorAudioPlayer) {
+        let evDone = DispatchSemaphore(value: 0)
+        callRelayDone = evDone
+        let et = Thread { [weak self] in
+            while true {
+                let line = s.next_call_relay_event().toString()
+                if line.isEmpty { break }
+                self?.emit { self?.onCallRelayEvent?(line) }
+            }
+            evDone.signal()
+        }
+        et.name = "call-relay-events"
+        et.start()
+
+        let auDone = DispatchSemaphore(value: 0)
+        callAudioDone = auDone
+        let at = Thread {
+            while true {
+                let v = s.next_call_audio()
+                let n = Int(v.len())
+                if n == 0 { break }
+                player.feed(Data(bytes: v.as_ptr(), count: n))
+            }
+            auDone.signal()
+        }
+        at.name = "call-audio-pump"
+        at.start()
+    }
+
+    /// Non-blocking command ("answer", "hangup", "mute_on", "mute_off", "audio_on", "audio_off").
+    func callRelayCommand(_ cmd: String) {
+        snapshotSession()?.call_relay_cmd(cmd)
+    }
+
+    /// Called from the audio tap thread with a base64 ADTS frame; non-blocking in Rust.
+    func pushCallMic(base64: String) {
+        snapshotSession()?.push_call_mic(base64)
     }
 
     /// Probe `wss://<data_ip>:<port>/telephone_handoff/control` off the main thread

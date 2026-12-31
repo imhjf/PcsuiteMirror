@@ -418,3 +418,30 @@
 
 "Copy probe log" = "Copy probe log";
 "Copied ✓" = "Copied ✓";
+
+"Call Relay" = "Call Relay";
+"Enable call relay (experimental)" = "Enable call relay (experimental)";
+"Show Call Card" = "Show Call Card";
+"Off" = "Off";
+"Ringing — click Answer or Reject on the call card" = "Ringing — click Answer or Reject on the call card";
+"In call" = "In call";
+"Call ended" = "Call ended";
+"Connecting control…" = "Connecting control…";
+"Armed — listening on 10380 for calls" = "Armed — listening on 10380 for calls";
+"Session-only and off by default. Listens for TELECOM_INFO / forward_telecom_message on the shared 10380 channel and opens :10381 only during a call window. Answer / hang up / mute and two-way computer audio (44.1 kHz AAC-LC) follow the official protocol. macOS will ask for microphone access the first time; allow it in System Settings so callers can hear you." = "Session-only and off by default. Listens for TELECOM_INFO / forward_telecom_message on the shared 10380 channel and opens :10381 only during a call window. Answer / hang up / mute and two-way computer audio (44.1 kHz AAC-LC) follow the official protocol. macOS will ask for microphone access the first time; allow it in System Settings so callers can hear you.";
+"Incoming call ringing" = "Incoming call ringing";
+"Call relay standby" = "Call relay standby";
+"Control connected" = "Control connected";
+"Control not connected" = "Control not connected";
+"Computer audio on" = "Computer audio on";
+"Computer audio off" = "Computer audio off";
+"Frames — downlink %d, mic %d" = "Frames — downlink %d, mic %d";
+"Answer" = "Answer";
+"Reject" = "Reject";
+"Hang Up" = "Hang Up";
+"Mute Mic" = "Mute Mic";
+"Unmute Mic" = "Unmute Mic";
+"Audio → Phone" = "Audio → Phone";
+"Audio → Mac" = "Audio → Mac";
+"Microphone permission not granted yet — voice from Mac won't be sent." = "Microphone permission not granted yet — voice from Mac won't be sent.";
+"Open Settings" = "Open Settings";

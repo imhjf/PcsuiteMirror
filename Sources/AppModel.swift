@@ -107,6 +107,26 @@ final class AppModel: ObservableObject {
     /// Already-sanitized diagnostic lines (never contain caller numbers/locations).
     @Published var callProbeLog: [String] = []
     @Published var callProbeWssBusy: Bool = false
+    // Experimental full-duplex call relay. Session-only, default off; audio uses
+    // mic capture (Swift AAC-LC ADTS encoder) + MirrorAudioPlayer (downlink).
+    @Published var callRelayEnabled: Bool = false {
+        didSet {
+            if !callRelayEnabled {
+                stopCallMic()
+                CallRelayWindowController.shared.hide()
+            }
+            controller.setCallRelay(enabled: callRelayEnabled)
+        }
+    }
+    @Published private(set) var callRelayPhase: String = "idle"
+    @Published private(set) var callRelayCallState: Int = -1
+    @Published private(set) var callRelayControlReady = false
+    @Published private(set) var callRelayWssConnecting = false
+    @Published private(set) var callRelayAudioActive = false
+    @Published private(set) var callRelayMuted = false
+    @Published private(set) var callRelayRxFrames = 0
+    @Published private(set) var callRelayMicFrames = 0
+    private var callMic: CallMicCapture?
     // Which of this Mac's own banners to show (see `Notifier`). Read at the moment
     // an event lands, so a change applies to the next one straight away.
     @Published var notifyOnConnect: Bool { didSet { Store.notifyOnConnect = notifyOnConnect } }
@@ -2205,6 +2225,7 @@ final class AppModel: ObservableObject {
                 }
             case .disconnected:
                 self.callProbeEnabled = false
+                self.resetCallRelayOnSessionEnd()
                 self.deviceInfo = nil
                 self.activeDeviceId = nil
                 self.fileTransferNote = nil
@@ -2219,6 +2240,7 @@ final class AppModel: ObservableObject {
                 }
             case .failed(let message):
                 self.callProbeEnabled = false
+                self.resetCallRelayOnSessionEnd()
                 if let p = self.pendingSend {
                     self.abandonPendingSend(String(format: L("Couldn't connect to %@ — files not sent."), p.name))
                 }
@@ -2269,6 +2291,10 @@ final class AppModel: ObservableObject {
         controller.onCallProbeLine = { [weak self] line in
             guard let self else { return }
             self.appendCallProbeLine(line)
+        }
+        controller.onCallRelayEvent = { [weak self] line in
+            guard let self else { return }
+            self.handleCallRelayEvent(line)
         }
         controller.onVerifyCode = { [weak self] code in            self?.lastCode = code
             self?.lastCodeAt = Date()
@@ -2409,5 +2435,121 @@ final class AppModel: ObservableObject {
         } else {
             log("phone openID differs from the configured one; keeping yours")
         }
+    }
+}
+
+
+// MARK: - Call relay MVP
+
+extension AppModel {
+    var callRelaySettingsStatus: String {
+        guard callRelayEnabled else { return L("Off") }
+        switch callRelayPhase {
+        case "ringing": return L("Ringing — click Answer or Reject on the call card")
+        case "active": return L("In call")
+        case "ended": return L("Call ended")
+        default:
+            return callRelayWssConnecting ? L("Connecting control…") : L("Armed — listening on 10380 for calls")
+        }
+    }
+
+    func showCallRelayWindow() {
+        CallRelayWindowController.shared.show(model: self)
+    }
+
+    func resetCallRelayOnSessionEnd() {
+        stopCallMic()
+        CallRelayWindowController.shared.hide()
+        callRelayPhase = "idle"
+        callRelayCallState = -1
+        callRelayControlReady = false
+        callRelayAudioActive = false
+        callRelayMuted = false
+        if callRelayEnabled {
+            callRelayEnabled = false   // didSet also stops the controller side
+        } else {
+            controller.setCallRelay(enabled: false)
+        }
+    }
+
+    func handleCallRelayEvent(_ line: String) {
+        guard let data = line.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              (obj["type"] as? String) == "state" else { return }
+        let phase = (obj["phase"] as? String) ?? "idle"
+        callRelayPhase = phase
+        callRelayCallState = (obj["callState"] as? Int) ?? -1
+        callRelayControlReady = (obj["controlReady"] as? Bool) ?? false
+        callRelayWssConnecting = (obj["wssConnecting"] as? Bool) ?? false
+        let audioActive = (obj["audioActive"] as? Bool) ?? false
+        callRelayAudioActive = audioActive
+        callRelayMuted = (obj["muted"] as? Bool) ?? false
+        callRelayRxFrames = (obj["rxFrames"] as? Int) ?? 0
+        callRelayMicFrames = (obj["micFrames"] as? Int) ?? 0
+
+        if phase == "ringing" || phase == "active" {
+            CallRelayWindowController.shared.show(model: self)
+        } else if phase == "idle" {
+            CallRelayWindowController.shared.hide()
+        }
+
+        callMic?.muted = callRelayMuted
+        if audioActive && callRelayEnabled {
+            if callMic == nil {
+                if CallMicCapture.isMicAuthorized() {
+                    startCallMic()
+                } else if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+                    CallMicCapture.requestMicPermission { [weak self] ok in
+                        guard let self, ok, self.callRelayAudioActive, self.callRelayEnabled else { return }
+                        self.startCallMic()
+                    }
+                }
+            }
+        } else if !audioActive, callMic != nil {
+            stopCallMic()
+        }
+    }
+
+    private func startCallMic() {
+        guard callMic == nil else { return }
+        let m = CallMicCapture()
+        m.muted = callRelayMuted
+        let ctrl = controller
+        m.onADTSFrame = { frame in
+            ctrl.pushCallMic(base64: frame.base64EncodedString())
+        }
+        if m.start() {
+            callMic = m
+        } else {
+            m.stop()
+        }
+    }
+
+    private func stopCallMic() {
+        callMic?.stop()
+        callMic = nil
+    }
+
+    func callRelayAnswer() {
+        // Official only sends id:2 after mic permission resolves; mirror that gate
+        // (send answer either way once the permission prompt has an answer so a
+        // denial never leaves the incoming call unanswered by user choice).
+        if CallMicCapture.isMicAuthorized() {
+            controller.callRelayCommand("answer")
+        } else {
+            CallMicCapture.requestMicPermission { [weak self] _ in
+                self?.controller.callRelayCommand("answer")
+            }
+        }
+    }
+
+    func callRelayHangup() { controller.callRelayCommand("hangup") }
+
+    func callRelayToggleMute() {
+        controller.callRelayCommand(callRelayMuted ? "mute_off" : "mute_on")
+    }
+
+    func callRelayToggleAudio() {
+        controller.callRelayCommand(callRelayAudioActive ? "audio_off" : "audio_on")
     }
 }

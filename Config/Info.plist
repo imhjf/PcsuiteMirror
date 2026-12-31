@@ -6,6 +6,8 @@
 	<string>https://raw.githubusercontent.com/imhjf/PcsuiteMirror/main/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>krpWRNSNcFc3jBm69dljDhmQ0D+ZeqO9GzfAN5cNBd0=</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>麦克风用于通话接力时向对方发送您的声音。Call relay uses the microphone to send your voice during phone calls.</string>
 	<key>SUScheduledCheckInterval</key>
 	<integer>86400</integer>
 </dict>

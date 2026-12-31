@@ -189,6 +189,22 @@ struct GeneralTab: View {
             }
 
             Section {
+                Toggle(L("Enable call relay (experimental)"), isOn: $model.callRelayEnabled)
+                    .disabled(!model.isConnected)
+                HStack {
+                    Button(L("Show Call Card")) { model.showCallRelayWindow() }
+                        .disabled(!model.callRelayEnabled)
+                    Text(model.callRelaySettingsStatus)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text(L("Call Relay"))
+            } footer: {
+                Text(L("Session-only and off by default. Listens for TELECOM_INFO / forward_telecom_message on the shared 10380 channel and opens :10381 only during a call window. Answer / hang up / mute and two-way computer audio (44.1 kHz AAC-LC) follow the official protocol. macOS will ask for microphone access the first time; allow it in System Settings so callers can hear you."))
+            }
+
+            Section {
                 Toggle(L("Call relay probe (experimental)"), isOn: $model.callProbeEnabled)
                     .disabled(!model.isConnected)
                 if model.callProbeEnabled || !model.callProbeLog.isEmpty {

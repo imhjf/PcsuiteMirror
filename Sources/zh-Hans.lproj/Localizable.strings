@@ -443,3 +443,30 @@
 
 "Copy probe log" = "复制探针日志";
 "Copied ✓" = "已复制 ✓";
+
+"Call Relay" = "通话接力";
+"Enable call relay (experimental)" = "启用通话接力（实验）";
+"Show Call Card" = "显示通话卡片";
+"Off" = "未启用";
+"Ringing — click Answer or Reject on the call card" = "响铃中 — 可在通话卡片上接听或拒接";
+"In call" = "通话中";
+"Call ended" = "通话已结束";
+"Connecting control…" = "正在连接控制通道…";
+"Armed — listening on 10380 for calls" = "已就绪 — 正在监听通话事件";
+"Session-only and off by default. Listens for TELECOM_INFO / forward_telecom_message on the shared 10380 channel and opens :10381 only during a call window. Answer / hang up / mute and two-way computer audio (44.1 kHz AAC-LC) follow the official protocol. macOS will ask for microphone access the first time; allow it in System Settings so callers can hear you." = "仅当前连接有效，默认关闭。在共享 10380 通道监听通话事件，仅在通话窗口内连接 :10381。接听、挂断、闭麦与电脑双向语音（44.1 kHz AAC-LC）按官方协议实现。首次开启音频会请求 Mac 麦克风权限，请允许以便对方听到你的声音。";
+"Incoming call ringing" = "来电响铃中";
+"Call relay standby" = "通话接力待命";
+"Control connected" = "控制已连接";
+"Control not connected" = "控制未连接";
+"Computer audio on" = "电脑音频已开启";
+"Computer audio off" = "电脑音频未开启";
+"Frames — downlink %d, mic %d" = "音频帧 — 下行 %d，麦克风 %d";
+"Answer" = "接听";
+"Reject" = "拒接";
+"Hang Up" = "挂断";
+"Mute Mic" = "闭麦";
+"Unmute Mic" = "取消闭麦";
+"Audio → Phone" = "音频切回手机";
+"Audio → Mac" = "音频切到电脑";
+"Microphone permission not granted yet — voice from Mac won't be sent." = "尚未授予麦克风权限，Mac 端不会发送声音。";
+"Open Settings" = "打开设置";
