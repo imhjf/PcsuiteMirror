@@ -9,6 +9,24 @@
     <language>en</language>
     <!-- BEGIN-ITEMS (release.sh inserts new entries here, newest first) -->
     <item>
+      <title>v0.2.1.5</title>
+      <pubDate>Thu, 31 Dec 2026 02:42:36 +0000</pubDate>
+      <sparkle:version>27</sparkle:version>
+      <sparkle:shortVersionString>0.2.1.5</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+<h3>PcsuiteMirror 0.2.1.5</h3>
+<p>修正通话接力麦克风权限不弹窗、不进入系统「麦克风」列表的问题：</p>
+<ul>
+<li>打开 <strong>「启用通话接力（实验）」开关的那一刻</strong> 就直接向系统申请麦克风权限（若尚未授权）。</li>
+<li>去掉权限申请前的 <code>authorizationStatus</code> 预过滤（部分 macOS 版本对未登记的 App 预返回 <code>denied</code> 会短路系统弹窗），统一直接调用系统 <code>requestAccess</code> 接口，确保首次会弹出授权框并写入系统设置列表。</li>
+<li>设置 → 通用 → 通话接力 新增 <strong>「麦克风权限：已授权/未授权 ［申请麦克风权限］」</strong> 一行，可随时查看与手动申请；获得授权后若音频已开启会自动开始采集上行声音。</li>
+</ul>
+<p><a href="https://github.com/imhjf/PcsuiteMirror/releases/tag/v0.2.1.5">View full release on GitHub →</a></p>
+      ]]></description>
+      <enclosure url="https://github.com/imhjf/PcsuiteMirror/releases/download/v0.2.1.5/PcsuiteMirror-0.2.1.5-b27.zip" length="5982177" type="application/octet-stream" sparkle:edSignature="0htP2VivwFij/+DQ70U6zFuAXL26vofCdxud2zJrcKctctb6wpzSrRLWp6UvZQeO6hNOh2gghIVmtuf7ZSRQAw==" />
+    </item>
+    <item>
       <title>v0.2.1.4</title>
       <pubDate>Thu, 31 Dec 2026 02:32:36 +0000</pubDate>
       <sparkle:version>26</sparkle:version>
