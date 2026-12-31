@@ -9,6 +9,142 @@
     <language>en</language>
     <!-- BEGIN-ITEMS (release.sh inserts new entries here, newest first) -->
     <item>
+      <title>v0.2.2.1</title>
+      <pubDate>Thu, 31 Dec 2026 03:54:23 +0000</pubDate>
+      <sparkle:version>29</sparkle:version>
+      <sparkle:shortVersionString>0.2.2.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+<ul>
+<li>feat(call relay): redesign floating call card in vivo Office Suite style</li>
+<li>fix: close Section wrapper around File Transfers settings after upstream merge</li>
+<li>fix(callrelay): request microphone access on toggle-on without status prefilter</li>
+<li>feat(callrelay): full-duplex call relay MVP and floating call card</li>
+<li>docs: 0.2.2 更新说明</li>
+<li>perf(files): 缩略图改为小批并行加载，陆续显示</li>
+<li>feat(files): 文件浏览页改用 AppKit 重写，新增预览与文件缓存</li>
+<li>Tie auto-lock activity window to lock delay and drop footer text</li>
+<li>feat(settings): one-click copy button for call-relay probe log</li>
+<li>chore: pin pcsuite-rs for numeric call-relay forward summaries</li>
+<li>feat: default-off call-relay diagnostic probe and card notification cleanup</li>
+<li>fix: stdin key for pubkey check, pre-edit snapshot &amp; pre-build pull, no-clobber upload &amp; rebased appcast, lock text/docs cleanup, pin Rust 2b25cd0</li>
+<li>chore: pin pcsuite-rs to WS-ack clipboard fallback build (381dbcf) and note invariants in checklist</li>
+<li>fix: immutable release asset names, pubkey precheck, disable CI tag race, snapshot dry-run revert, AutoLock &amp; filter false-match fixes, bump Rust pin</li>
+<li>docs: refine and expand upstream sync checklist per Codex review</li>
+<li>docs: add upstream sync checklist to AGENTS.md</li>
+<li>fix(release): guard same-version re-releases with --overwrite and pre-validated appcast</li>
+<li>fix(ui): 修复收发中心与主窗口布局溢出及状态刷新，优化内嵌栏与调试构建目录</li>
+<li>chore: pin pcsuite-rs to merged upstream core (88e319d60d311b7d5e3fb32325d9e53d8178d8a7)</li>
+<li>feat(ui): 主窗口工作台、统一收发中心与首次配对引导</li>
+<li>docs: update pinned pcsuite-rs commit in AGENTS.md</li>
+<li>build: pin pcsuite-rs to de595c9 for PC→phone clipboard text fix</li>
+<li>Expand phone notification filters beyond WeChat</li>
+<li>chore(release): support --no-rust in release.sh and add 0.2.1 release notes</li>
+<li>Add optional auto-lock screen on session disconnect</li>
+<li>Fix sign_update invocation to pass zip path for Sparkle signature</li>
+<li>Trust imported P12 code-signing cert so find-identity resolves it</li>
+<li>Document fixed cert identity and P12 import behavior for release.sh</li>
+<li>Require fixed code-signing certificate in release.sh for stable permissions</li>
+<li>Limit release.sh build-failure revert trap to packaging phase</li>
+<li>Make scripts/release.sh usable for fork local ad-hoc releases</li>
+<li>fix(clipboard): decouple clipboard toggle from session close and pin fixed Rust core</li>
+<li>Run release on macos-13 Intel runner with universal Rust lib</li>
+<li>chore: bump MARKETING_VERSION to 0.1.10</li>
+<li>Add Sparkle release GitHub Action with fork EdDSA key</li>
+<li>docs: 添加中文版 README_zh.md</li>
+<li>docs: 面向用户的 README 与 DEV.md 拆分、更新公证配置及 0.2.0 发布说明</li>
+<li>docs: README 添加菜单栏与投屏窗口功能截图</li>
+<li>Deduplicate identical phone notifications within 2s window</li>
+<li>feat(account): 提取 vivo 登录二维码原生展示，授权过期时菜单提醒并弹一次横幅</li>
+<li>Add GitHub Actions unsigned Debug build workflow</li>
+<li>Allow four-segment release versions and document fork release pitfalls</li>
+<li>Point Sparkle update feed and release repo at imhjf fork</li>
+<li>Add per-app block list and Mac-app-running filter for phone notifications</li>
+<li>feat(app-window): 独立窗口的完善</li>
+<li>feat: 应用独立窗口——投屏窗口顶栏一键把手机当前应用开到新窗口</li>
+<li>feat(backup): 菜单里的整机备份——USB 连接时打开手机「备份至电脑」</li>
+<li>fix: 退出 App 前先通知手机断开</li>
+<li>fix(clipboard): 8904 没连上时菜单改说「仅同步文字」</li>
+<li>feat(mcp): adb 工具不再要求会话走 USB；ui_tree 压缩输出；launch_app 回读屏幕</li>
+<li>feat(mcp): 以 OCR 文字为主的读屏——read_screen / tap_text，动作后自动回读屏幕</li>
+<li>feat: MCP 服务——让本机 AI Agent 查看并操作手机</li>
+<li>feat: 菜单提示剪贴板未连通(手机没有回连 8904)</li>
+<li>feat: 投屏窗口 ⌘A / ⌘X / ⌘C / ⌘V;退格删除选中文字</li>
+<li>fix: 交通灯悬停时显示图标（macOS 27 需主动触发悬停状态更新）</li>
+<li>feat: 投屏窗口 ⌘+ / ⌘- / ⌘0 缩放</li>
+<li>fix: 投屏窗口用系统原生交通灯，拖拽缩放保持比例</li>
+<li>feat: Sparkle 自动更新</li>
+<li>feat: 拖文件到菜单栏图标发送到手机</li>
+<li>feat: 设备菜单按串流/文件分组</li>
+<li>feat: 手机文件浏览窗口</li>
+<li>fix: 单实例改用 flock 文件锁; feat: 点击「已收到文件」横幅在 Finder 中选中文件</li>
+<li>fix: 只允许运行一个实例</li>
+<li>feat: 只播放手机声音(不投屏画面) + Wi-Fi 异常断开后定期探测、手机回来自动重连</li>
+<li>feat: 连接快速探测 + 可配重连次数 + 报错点击复制 + 通知/前台修复</li>
+<li>feat: 历史设备可配 Tailscale 地址,有线和无线都不通时用它连</li>
+<li>feat: 连接成功 / 文件收发完成的通知,加「通知」设置页逐项开关</li>
+<li>历史设备改成一个「连接」,自动挑传输方式</li>
+<li>云传输轮询间隔 300s → 20s</li>
+<li>feat: 接收云传输的文件(第三条接收路径)</li>
+<li>feat: 互传接收改为 App 生命周期常驻(不再只在会话内)</li>
+<li>fix: 启动自动重连时手机是灰的(重连跑在保活起来之前)</li>
+<li>app 跟随保活的当前目标地址 + 「手机不在线,正在重试」状态文案(中英)</li>
+<li>app 的 Wi-Fi 连接统一走保活连接升级(手动/账号列表/记住的设备/自动重连四处)</li>
+<li>fix: 会话结束/失败都通知 presence, 手机回到「可连」;重复的连接请求也回执</li>
+<li>app 接手机发起的投屏:openVivoScreen → 打开投屏窗口并回执</li>
+<li>手机发起的连接走 presence 已注册的 token, 并在会话期间保持 10191 保活</li>
+<li>LAN 连接默认走近场 connectType=2(seed 由核心解析), 不再因本地无 seed 就退远程</li>
+<li>presence 门控: 只在未连接时保持(与 core token-reuse 架构一致)</li>
+<li>fix: 连上后保持 presence(10191)让手机不再变灰</li>
+<li>fix: presence 与连接互斥 + 重连用设备列表当前IP</li>
+<li>账号模式: 手机点「连接」→ app 自动建立会话(不投屏)</li>
+<li>账号模式: 「保持本机可连」——后台常驻 presence 让手机显示可连</li>
+<li>非终端启动时把 stderr 重定向到 ~/Library/Logs/PcsuiteMirror/app.log</li>
+<li>手机主动断开时不再自动重连</li>
+<li>设置: 加「登录时自动启动」(SMAppService); 标签栏改为图标+文字的偏好设置工具栏样式</li>
+<li>菜单: 去掉「我账号下的设备…」, 扫码/USB/Wi-Fi 三项收进「新建连接」子菜单, 仅无服务器模式显示</li>
+<li>菜单: 连上后立刻给出投屏/断开等操作, 不再等 /base-info 把设备写进名册</li>
+<li>设置窗口改成四个标签页(通用/投屏/身份/账号), 账号面板并入设置窗口</li>
+<li>账号模式: 菜单里直接列出账号下的手机, 一键无线连接, 每 60s 轮询刷新</li>
+<li>设置窗口加「重置所有设置…」: 断开、退出账号、忘记设备与身份、选项回默认</li>
+<li>自动重连放弃时不再把核心的整条错误链塞进菜单</li>
+<li>启动即广播本机存在(局域网信标)</li>
+<li>vivo 账号模式: 扫码登录 + 注册本机 + 账号设备列表</li>
+<li>文件传输: 拖拽发送到手机 + 接收手机快传/互传</li>
+<li>投屏音频: Mac 端播放 + 流转/静音控制;修菜单刷新与最小化失效</li>
+<li>修复: Wi-Fi 连不上时点「取消连接」没反应</li>
+<li>skills: 添加启动(run-app)与发布(release-app)的项目 skill</li>
+<li>投屏: 手机锁屏时提示解锁,解锁后自动继续</li>
+<li>投屏: 修复拖拽移出窗口后松手导致卡页</li>
+<li>投屏: 编码设置 UI(码率/帧率/音频/预设)+ 解码侧延迟对照</li>
+<li>投屏: chrome 触发去重, 修复来回切换卡顿(真正根因)</li>
+<li>投屏: 解码入队移出主线程, 消除动画卡顿根因</li>
+<li>投屏: chrome 生长改用 Core Animation, 彻底消除卡顿</li>
+<li>投屏: 修复 chrome 展开动画偶发卡顿(主线程争用)</li>
+<li>投屏: 边缘悬停才显窗口框 + FPS/延迟 HUD(设置开关)</li>
+<li>以设备为核心: 设备名册替代单一"上次连接", 菜单按设备展开</li>
+<li>易用性: 菜单栏状态图标 + 失败通知 + 开关即时生效 + 补全中文</li>
+<li>修复 Wi-Fi 连接: 无 seed 时自动回退 connectType=1</li>
+<li>菜单精简: 6 项功能开关收进 Settings 窗口, Identity 移到设置内链接</li>
+<li>发布工具链: AppIcon + make-icon.sh/release.sh(打包→zip/dmg→GitHub release)</li>
+<li>剪贴板:teardown 前发控制 WS "close" 优雅断开(配合 core 干净重连)</li>
+<li>身份面板加 Clipboard PC id(手机→Mac 剪贴板必需,须=配对登记的 id)</li>
+<li>修复: 剪贴板失效 — 连接前对 USB 也注入身份(openID)</li>
+<li>README: Configuration 改为'Wi-Fi identity'面板内配置(openID/connectType=1)</li>
+<li>Wi-Fi 身份配置面板: openID/设备名/可选 seed 在 app 内设置</li>
+<li>README: 新增 Configuration 说明(~/.config/pcsuite/config.json 提供身份/seed)</li>
+<li>许可证: GPLv3 (Copyright 2026 xVanTuring)</li>
+<li>通知接力 + 设备信息: 接入菜单栏 app</li>
+<li>断联统一处理: 掉线检测 + 自动重连 + 重连遮罩(USB/LAN/投屏中)</li>
+<li>投屏交互: 键盘打字 + 隐私遮罩 + 触控板光标/滚动优化</li>
+<li>投屏窗口 UI: 防抖悬浮 chrome + 圆角/原生阴影/安卓导航键/Dock</li>
+<li>init</li>
+</ul>
+<p><a href="https://github.com/imhjf/PcsuiteMirror/releases/tag/v0.2.2.1">View full release on GitHub →</a></p>
+      ]]></description>
+      <enclosure url="https://github.com/imhjf/PcsuiteMirror/releases/download/v0.2.2.1/PcsuiteMirror-0.2.2.1-b29.zip" length="6456418" type="application/octet-stream" sparkle:edSignature="P30EPqPBQc/IM/ZL2qaMmgK6CmCpOKRpktcrj+TpLIceWIUBOnTEdSqqL8u2aHowKs2w8w/BBoOFeLL3xuLACQ==" />
+    </item>
+    <item>
       <title>v0.2.2</title>
       <pubDate>Thu, 31 Dec 2026 03:27:00 +0000</pubDate>
       <sparkle:version>28</sparkle:version>
