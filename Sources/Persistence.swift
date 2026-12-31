@@ -399,6 +399,20 @@ enum Store {
         get { ClipboardDirection(rawValue: d.string(forKey: "clipboardDirection") ?? "") ?? .both }
         set { d.set(newValue.rawValue, forKey: "clipboardDirection") }
     }
+    /// Folder where phone→Mac transfers are saved when the app (re)arms receivers.
+    static var fileSaveDir: String {
+        get {
+            let v = d.string(forKey: "fileSaveDir") ?? ""
+            return v.isEmpty ? NSHomeDirectory() + "/Downloads/PcsuiteMirror" : v
+        }
+        set { d.set(newValue, forKey: "fileSaveDir") }
+    }
+    /// Days an unused cached phone file is kept; 0 = until cleared by hand.
+    static var cacheRetentionDays: Int {
+        get { d.object(forKey: "cacheRetentionDays") as? Int ?? 7 }
+        set { d.set(newValue, forKey: "cacheRetentionDays") }
+    }
+
     static var lastDevice: DeviceRef? {
         get {
             guard let data = d.data(forKey: "lastDevice") else { return nil }
